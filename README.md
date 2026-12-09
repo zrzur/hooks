@@ -1,8 +1,11 @@
 # Zrzur Hooks
 
-Design a message and send it to your Zrzur server through a webhook: text, a custom name and
-picture, embeds, link buttons and files, with a preview drawn the way Zrzur draws it. Edit or
-delete a message the webhook sent, and keep your designs in the browser or as files.
+Design a message and send it to your Zrzur server through a webhook: text, a custom name,
+picture and name colour, embeds, cards and blocks (text, text with a picture or button beside
+it, galleries, separators, link buttons, coloured strips, spoilers), reactions members can
+vote with, a reply to another message, and files. The preview is drawn the way the Zrzur app
+draws a message, with the app's colours, fonts, sizes and default pictures. Edit or delete a
+message the webhook sent, and keep your designs in the browser or as files.
 
 In seven languages (English, العربية, Deutsch, Français, Español, Русский, 简体中文), right to
 left for Arabic.

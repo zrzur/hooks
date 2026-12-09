@@ -1,8 +1,19 @@
 // Checks a message against the server's rules before it is sent, so a
 // person sees what to fix next to the field. The server checks again.
 
-import { attachmentName, isWebAddress } from "./links.ts";
-import { LIMITS, charCount, embedIsEmpty, embedText, type DraftMessage } from "./model.ts";
+import { attachmentName, isWebAddress, parseMessageLink } from "./links.ts";
+import {
+  LIMITS,
+  blockTextCount,
+  charCount,
+  componentCount,
+  embedIsEmpty,
+  embedText,
+  type DraftBlock,
+  type DraftButton,
+  type DraftMedia,
+  type DraftMessage,
+} from "./model.ts";
 
 export type IssueKey =
   | "nothing"
@@ -19,7 +30,15 @@ export type IssueKey =
   | "button-needs-label"
   | "button-needs-address"
   | "too-many-files"
-  | "secret-link";
+  | "secret-link"
+  | "too-many-rows"
+  | "too-many-components"
+  | "block-text-total"
+  | "empty-block"
+  | "needs-picture"
+  | "too-many-reactions"
+  | "bad-reaction"
+  | "bad-reply";
 
 export interface Issue {
   key: IssueKey;
@@ -90,22 +109,75 @@ export function checkMessage(message: DraftMessage, fileNames: readonly string[]
   });
   if (total > LIMITS.embedTotal) issues.push({ key: "embed-total", path: "embeds", max: LIMITS.embedTotal });
 
-  message.rows.forEach((row, i) => {
-    row.buttons.forEach((button, j) => {
-      const at = `rows.${i}.buttons.${j}`;
-      if (!button.label.trim() && !button.emoji.trim()) issues.push({ key: "button-needs-label", path: `${at}.label` });
-      long(`${at}.label`, button.label, LIMITS.buttonLabel);
-      long(`${at}.emoji`, button.emoji, LIMITS.emoji);
-      if (!button.url) issues.push({ key: "button-needs-address", path: `${at}.url` });
-      else address(`${at}.url`, button.url, LIMITS.buttonUrl);
+  const button = (at: string, b: DraftButton) => {
+    if (!b.label.trim() && !b.emoji.trim()) issues.push({ key: "button-needs-label", path: `${at}.label` });
+    long(`${at}.label`, b.label, LIMITS.buttonLabel);
+    long(`${at}.emoji`, b.emoji, LIMITS.emoji);
+    if (/\s/.test(b.emoji.trim())) issues.push({ key: "bad-reaction", path: `${at}.emoji` });
+    if (!b.url) issues.push({ key: "button-needs-address", path: `${at}.url` });
+    else address(`${at}.url`, b.url, LIMITS.buttonUrl);
+  };
+  const media = (at: string, m: DraftMedia) => {
+    if (!m.url.trim()) issues.push({ key: "needs-picture", path: `${at}.url` });
+    else address(`${at}.url`, m.url, LIMITS.buttonUrl);
+    long(`${at}.description`, m.description, LIMITS.mediaDescription);
+  };
+  const blocks = (list: readonly DraftBlock[], base: string) => {
+    const rows = list.filter((b) => b.kind === "buttons").length;
+    if (rows > LIMITS.rows) issues.push({ key: "too-many-rows", path: base, max: LIMITS.rows });
+    list.forEach((b, i) => {
+      const at = `${base}.${i}`;
+      switch (b.kind) {
+        case "text":
+          if (!b.text.trim()) issues.push({ key: "empty-block", path: `${at}.text` });
+          break;
+        case "section":
+          if (b.paragraphs.every((p) => !p.trim())) issues.push({ key: "empty-block", path: `${at}.paragraphs.0` });
+          if (b.accessory === "picture") media(`${at}.picture`, b.picture);
+          if (b.accessory === "button") button(`${at}.button`, b.button);
+          break;
+        case "gallery":
+          if (b.items.length === 0) issues.push({ key: "needs-picture", path: `${at}.items` });
+          b.items.forEach((m, j) => media(`${at}.items.${j}`, m));
+          break;
+        case "buttons":
+          if (b.buttons.length === 0) issues.push({ key: "empty-block", path: `${at}.buttons` });
+          if (b.buttons.length > LIMITS.buttonsPerRow) {
+            issues.push({ key: "too-many-rows", path: `${at}.buttons`, max: LIMITS.buttonsPerRow });
+          }
+          b.buttons.forEach((x, j) => button(`${at}.buttons.${j}`, x));
+          break;
+        case "card":
+          if (b.accent && !COLOUR.test(b.accent)) issues.push({ key: "bad-colour", path: `${at}.accent` });
+          if (b.children.length === 0) issues.push({ key: "empty-block", path: `${at}.children` });
+          blocks(b.children, `${at}.children`);
+          break;
+        case "separator":
+          break;
+      }
     });
+  };
+  blocks(message.blocks, "blocks");
+  if (componentCount(message.blocks) > LIMITS.components) {
+    issues.push({ key: "too-many-components", path: "blocks", max: LIMITS.components });
+  }
+  if (blockTextCount(message.blocks) > LIMITS.blockText) {
+    issues.push({ key: "block-text-total", path: "blocks", max: LIMITS.blockText });
+  }
+
+  if (message.nameColour && !COLOUR.test(message.nameColour)) issues.push({ key: "bad-colour", path: "nameColour" });
+  if (message.reactions.length > LIMITS.reactions) {
+    issues.push({ key: "too-many-reactions", path: "reactions", max: LIMITS.reactions });
+  }
+  message.reactions.forEach((r, i) => {
+    if (!isReaction(r)) issues.push({ key: "bad-reaction", path: `reactions.${i}` });
   });
+  if (message.replyTo.trim() && !parseMessageLink(message.replyTo)) issues.push({ key: "bad-reply", path: "replyTo" });
 
   if (fileNames.length > LIMITS.files) issues.push({ key: "too-many-files", path: "files", max: LIMITS.files });
 
   const hasEmbed = message.embeds.some((e) => !embedIsEmpty(e));
-  const hasButton = message.rows.some((r) => r.buttons.length > 0);
-  if (!message.content.trim() && !hasEmbed && !hasButton && fileNames.length === 0) {
+  if (!message.content.trim() && !hasEmbed && message.blocks.length === 0 && fileNames.length === 0) {
     issues.push({ key: "nothing", path: "content" });
   }
   // a webhook link is a password: it must never end up in the message itself
@@ -114,3 +186,10 @@ export function checkMessage(message: DraftMessage, fileNames: readonly string[]
 }
 
 const WEBHOOK_LINK = /\/webhooks\/[0-9A-HJKMNP-TV-Z]{26}\/[A-Za-z0-9_-]{16,}/i;
+
+/** A reaction the server takes: one emoji, or a custom emoji's id (optionally as :id:) */
+export function isReaction(value: string): boolean {
+  const v = value.trim();
+  if (/^:?[0-9A-HJKMNP-TV-Z]{26}:?$/i.test(v)) return true;
+  return v.length > 0 && v.length <= LIMITS.emoji && !/\s/.test(v) && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(v);
+}

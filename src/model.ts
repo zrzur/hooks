@@ -36,17 +36,65 @@ export interface DraftButton {
   emoji: string;
 }
 
-export interface DraftRow {
+/** A picture in a gallery or beside a section: a web address */
+export interface DraftMedia {
   id: string;
+  url: string;
+  /** Alternative text for screen readers */
+  description: string;
+  spoiler: boolean;
+}
+
+/**
+ * A block of the message's components, as the app's own designer builds them
+ * (Message Studio): text, a section with a picture or a button beside it, a
+ * gallery, a line, a row of link buttons, or a card around other blocks.
+ * One shape for every kind keeps the editor and the saved form simple; only
+ * the fields of its kind are sent.
+ */
+export type BlockKind = "text" | "section" | "gallery" | "separator" | "buttons" | "card";
+
+export interface DraftBlock {
+  id: string;
+  kind: BlockKind;
+  /** text: its Markdown */
+  text: string;
+  /** section: one to three paragraphs */
+  paragraphs: string[];
+  /** section: what sits beside it */
+  accessory: "none" | "picture" | "button";
+  picture: DraftMedia;
+  button: DraftButton;
+  /** gallery: one to ten pictures */
+  items: DraftMedia[];
+  /** separator: a visible line, and large space */
+  divider: boolean;
+  large: boolean;
+  /** buttons: up to five link buttons */
   buttons: DraftButton[];
+  /** card: colour strip `#RRGGBB` or empty, hidden until revealed, the blocks inside */
+  accent: string;
+  spoiler: boolean;
+  children: DraftBlock[];
 }
 
 export interface DraftMessage {
   content: string;
   username: string;
   avatarUrl: string;
+  /** Name colour `#RRGGBB`, or empty */
+  nameColour: string;
   embeds: DraftEmbed[];
-  rows: DraftRow[];
+  /** Components: cards, text, pictures, lines and link buttons */
+  blocks: DraftBlock[];
+  /** Reactions already under the message: emoji, or custom emoji ids */
+  reactions: string[];
+  /** Only these reactions may be added */
+  restrictReactions: boolean;
+  /** Reply to this message (link or id), or empty */
+  replyTo: string;
+  /** The reply pings the author of that message */
+  replyMention: boolean;
   /** Sent without a notification */
   silent: boolean;
   /** No link previews */
@@ -86,6 +134,14 @@ export const LIMITS = {
   embedTotal: 6000,
   rows: 5,
   buttonsPerRow: 5,
+  /** every block, component and accessory of the message */
+  components: 40,
+  /** text of all text blocks and sections together */
+  blockText: 4000,
+  sectionTexts: 3,
+  galleryItems: 10,
+  mediaDescription: 1024,
+  reactions: 20,
   buttonLabel: 80,
   buttonUrl: 512,
   emoji: 32,
@@ -130,8 +186,50 @@ export function emptyButton(): DraftButton {
   return { id: newId(), label: "", url: "", emoji: "" };
 }
 
-export function emptyRow(): DraftRow {
-  return { id: newId(), buttons: [emptyButton()] };
+export function emptyMedia(): DraftMedia {
+  return { id: newId(), url: "", description: "", spoiler: false };
+}
+
+export function emptyBlock(kind: BlockKind): DraftBlock {
+  return {
+    id: newId(),
+    kind,
+    text: "",
+    paragraphs: [""],
+    accessory: "none",
+    picture: emptyMedia(),
+    button: emptyButton(),
+    items: kind === "gallery" ? [emptyMedia()] : [],
+    divider: true,
+    large: false,
+    buttons: kind === "buttons" ? [emptyButton()] : [],
+    accent: kind === "card" ? "#E0195F" : "",
+    spoiler: false,
+    children: kind === "card" ? [emptyBlock("text")] : [],
+  };
+}
+
+/** Everything the server counts toward its limit of 40 */
+export function componentCount(blocks: readonly DraftBlock[]): number {
+  let n = 0;
+  for (const b of blocks) {
+    n += 1;
+    if (b.kind === "buttons") n += b.buttons.length;
+    if (b.kind === "section" && b.accessory !== "none") n += 1;
+    if (b.kind === "card") n += componentCount(b.children);
+  }
+  return n;
+}
+
+/** Characters of text blocks and sections (the server allows 4000 together) */
+export function blockTextCount(blocks: readonly DraftBlock[]): number {
+  let n = 0;
+  for (const b of blocks) {
+    if (b.kind === "text") n += charCount(b.text);
+    if (b.kind === "section") for (const p of b.paragraphs) n += charCount(p);
+    if (b.kind === "card") n += blockTextCount(b.children);
+  }
+  return n;
 }
 
 export function emptyMessage(): DraftMessage {
@@ -139,8 +237,13 @@ export function emptyMessage(): DraftMessage {
     content: "",
     username: "",
     avatarUrl: "",
+    nameColour: "",
     embeds: [],
-    rows: [],
+    blocks: [],
+    reactions: [],
+    restrictReactions: false,
+    replyTo: "",
+    replyMention: false,
     silent: false,
     suppressEmbeds: false,
     threadName: "",

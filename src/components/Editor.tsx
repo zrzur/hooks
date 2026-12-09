@@ -3,7 +3,7 @@ import { For, Index, Show, createSignal } from "solid-js";
 import { ApiError, API_BASE, getMessage } from "../api.ts";
 import { t, type Key } from "../i18n/index.ts";
 import { parseMessageLink } from "../links.ts";
-import { LIMITS, emptyButton, emptyEmbed, emptyField, emptyRow, newDraft, newId, type DraftEmbed } from "../model.ts";
+import { LIMITS, emptyButton, emptyEmbed, emptyField, newDraft, newId, type DraftEmbed } from "../model.ts";
 import { messageToDraft } from "../payload.ts";
 import {
   MAX_TARGETS,
@@ -25,6 +25,7 @@ import {
   draft,
   type AddError,
 } from "../state.ts";
+import { Blocks, ColourPicker, Reactions } from "./BlocksEditor.tsx";
 import { IconButton, Section, TextField, Toggle, issueAt } from "./Fields.tsx";
 import { Icon } from "./Icons.tsx";
 import { toast } from "./Toasts.tsx";
@@ -263,6 +264,14 @@ function Profile() {
           onInput={(v) => updateMessage((m) => (m.avatarUrl = v))}
         />
       </div>
+      <ColourPicker
+        label={t("profile.nameColour")}
+        value={draft.message.nameColour}
+        path="nameColour"
+        allowNone
+        onChange={(c) => updateMessage((m) => (m.nameColour = c))}
+      />
+      <p class="field-help">{t("profile.nameColourHelp")}</p>
       <Show when={editing()}>
         <p class="field-help">{t("edit.editing")}</p>
       </Show>
@@ -305,7 +314,6 @@ function EmbedEditor(props: { index: number; embed: DraftEmbed; count: number })
       const [item] = m.embeds.splice(props.index, 1);
       m.embeds.splice(props.index + by, 0, item!);
     });
-  const colour = () => (/^#[0-9A-Fa-f]{6}$/.test(props.embed.colour) ? props.embed.colour : "#000000");
   return (
     <div class="sub-box" style={{ "border-inline-start-color": props.embed.colour || "transparent" }}>
       <div class="sub-head">
@@ -353,35 +361,13 @@ function EmbedEditor(props: { index: number; embed: DraftEmbed; count: number })
               {issueAt(at())}
             </p>
           </Show>
-          <div class="colour-row">
-            <label class="colour-label" for={`colour-${props.embed.id}`}>
-              {t("embeds.colour")}
-            </label>
-            <input
-              id={`colour-${props.embed.id}`}
-              type="color"
-              value={colour()}
-              onInput={(e) => set((x) => (x.colour = e.currentTarget.value.toUpperCase()))}
-            />
-            <input
-              class="colour-text"
-              aria-label={t("embeds.colour")}
-              value={props.embed.colour}
-              dir="ltr"
-              maxLength={7}
-              placeholder="#E0195F"
-              aria-invalid={issueAt(`${at()}.colour`) ? "true" : undefined}
-              onInput={(e) => set((x) => (x.colour = e.currentTarget.value.trim()))}
-            />
-            <button type="button" class="btn ghost small" onClick={() => set((x) => (x.colour = ""))}>
-              {t("embeds.noColour")}
-            </button>
-          </div>
-          <Show when={issueAt(`${at()}.colour`)}>
-            <p class="field-error" role="alert">
-              {issueAt(`${at()}.colour`)}
-            </p>
-          </Show>
+          <ColourPicker
+            label={t("embeds.colour")}
+            value={props.embed.colour}
+            path={`${at()}.colour`}
+            allowNone
+            onChange={(c) => set((x) => (x.colour = c))}
+          />
 
           <fieldset class="group">
             <legend>{t("embeds.author")}</legend>
@@ -608,87 +594,6 @@ function Embeds() {
   );
 }
 
-function Buttons() {
-  return (
-    <Section title={t("buttons.title")} icon="link">
-      <p class="box-help">{t("buttons.help")}</p>
-      <Index each={draft.message.rows}>
-        {(row, i) => (
-          <fieldset class="group">
-            <legend>{t("buttons.row", { n: i + 1 })}</legend>
-            <Index each={row().buttons}>
-              {(button, j) => (
-                <div class="button-item">
-                  <div class="grid-button">
-                    <TextField
-                      label={t("buttons.emoji")}
-                      value={button().emoji}
-                      max={LIMITS.emoji}
-                      path={`rows.${i}.buttons.${j}.emoji`}
-                      onInput={(v) => updateMessage((m) => (m.rows[i]!.buttons[j]!.emoji = v))}
-                    />
-                    <TextField
-                      label={t("buttons.label")}
-                      value={button().label}
-                      max={LIMITS.buttonLabel}
-                      path={`rows.${i}.buttons.${j}.label`}
-                      onInput={(v) => updateMessage((m) => (m.rows[i]!.buttons[j]!.label = v))}
-                    />
-                    <TextField
-                      label={t("buttons.url")}
-                      value={button().url}
-                      type="url"
-                      dir="ltr"
-                      placeholder="https://"
-                      path={`rows.${i}.buttons.${j}.url`}
-                      onInput={(v) => updateMessage((m) => (m.rows[i]!.buttons[j]!.url = v))}
-                    />
-                  </div>
-                  <IconButton
-                    icon="trash"
-                    danger
-                    label={t("buttons.remove")}
-                    onClick={() =>
-                      updateMessage((m) => {
-                        m.rows[i]!.buttons.splice(j, 1);
-                        if (!m.rows[i]!.buttons.length) m.rows.splice(i, 1);
-                      })
-                    }
-                  />
-                </div>
-              )}
-            </Index>
-            <div class="row-actions">
-              <button
-                type="button"
-                class="btn ghost"
-                disabled={row().buttons.length >= LIMITS.buttonsPerRow}
-                onClick={() => updateMessage((m) => void m.rows[i]!.buttons.push(emptyButton()))}
-              >
-                <Icon name="plus" />
-                {t("buttons.add")}
-              </button>
-              <button type="button" class="btn ghost danger" onClick={() => updateMessage((m) => void m.rows.splice(i, 1))}>
-                <Icon name="trash" />
-                {t("buttons.removeRow")}
-              </button>
-            </div>
-          </fieldset>
-        )}
-      </Index>
-      <button
-        type="button"
-        class="btn"
-        disabled={draft.message.rows.length >= LIMITS.rows}
-        onClick={() => updateMessage((m) => void m.rows.push(emptyRow()))}
-      >
-        <Icon name="plus" />
-        {t("buttons.addRow")}
-      </button>
-    </Section>
-  );
-}
-
 function Files() {
   let input: HTMLInputElement | undefined;
   const mb = LIMITS.fileBytes / 1_000_000;
@@ -790,6 +695,19 @@ function Options() {
         path="threadName"
         onInput={(v) => updateMessage((m) => (m.threadName = v))}
       />
+      <TextField
+        label={t("reply.link")}
+        help={t("reply.help")}
+        value={draft.message.replyTo}
+        type="url"
+        dir="ltr"
+        placeholder="https://zrzur.com/server/…/channel/…/…"
+        path="replyTo"
+        onInput={(v) => updateMessage((m) => (m.replyTo = v))}
+      />
+      <Show when={draft.message.replyTo.trim()}>
+        <Toggle label={t("reply.mention")} checked={draft.message.replyMention} onChange={(on) => updateMessage((m) => (m.replyMention = on))} />
+      </Show>
     </Section>
   );
 }
@@ -802,7 +720,8 @@ export function Editor() {
       <Profile />
       <Content />
       <Embeds />
-      <Buttons />
+      <Blocks />
+      <Reactions />
       <Files />
       <Options />
     </div>

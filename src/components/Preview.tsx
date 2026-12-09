@@ -1,11 +1,17 @@
-import { For, Show, createMemo, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createMemo, createSignal, type JSX } from "solid-js";
 
-import { locale, t } from "../i18n/index.ts";
-import { attachmentName, isWebAddress } from "../links.ts";
-import { embedIsEmpty, type DraftEmbed, type DraftField } from "../model.ts";
+import { defaultAvatar } from "../avatars.ts";
+import { t } from "../i18n/index.ts";
+import { attachmentName, isWebAddress, parseMessageLink } from "../links.ts";
+import { embedIsEmpty, type DraftBlock, type DraftButton, type DraftEmbed, type DraftField, type DraftMedia } from "../model.ts";
+import { reactionWire } from "../payload.ts";
 import { draft, files, showPictures, targets } from "../state.ts";
 import { Icon, ZrzurMark } from "./Icons.tsx";
-import { Markdown, SafeLink, directionOf } from "./Markdown.tsx";
+import { Markdown, SafeLink, calendarTime, directionOf } from "./Markdown.tsx";
+
+// The message as Zrzur draws it in a channel: the row (Container.tsx), the
+// embeds (TextEmbed.tsx), the blocks and buttons (MessageComponents.tsx,
+// MediaBlocks.tsx), files (Attachment.tsx) and reactions (Reactions.tsx).
 
 /** A picture address as the preview may load it: a web address, or a file added here */
 function pictureSource(value: string): string | undefined {
@@ -14,17 +20,25 @@ function pictureSource(value: string): string | undefined {
   return isWebAddress(value) ? value : undefined;
 }
 
-/** A picture, or a quiet frame while pictures are held back */
-function Picture(props: { src: string; class: string; alt?: string }): JSX.Element {
+/** A picture, or a quiet frame while pictures from someone else wait for a click */
+function Picture(props: { src: string; class: string; alt?: string; title?: string }): JSX.Element {
   const source = () => pictureSource(props.src);
   const local = () => attachmentName(props.src) !== undefined;
+  const [failed, setFailed] = createSignal(false);
   return (
-    <Show when={source()}>
+    <Show
+      when={source() && !failed()}
+      fallback={
+        <span class={`${props.class} picture-missing`} role="img" aria-label={props.alt || t("preview.pictureMissing")}>
+          <Icon name="image" />
+        </span>
+      }
+    >
       <Show
         when={showPictures() || local()}
         fallback={
           <span class={`${props.class} picture-held`} role="img" aria-label={t("preview.pictureHidden")}>
-            <Icon name="image" />
+            <Icon name="eye-off" />
           </span>
         }
       >
@@ -32,18 +46,21 @@ function Picture(props: { src: string; class: string; alt?: string }): JSX.Eleme
           class={props.class}
           src={source()}
           alt={props.alt ?? ""}
+          title={props.title}
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
           draggable={false}
-          onError={(e) => (e.currentTarget.style.visibility = "hidden")}
+          onError={() => setFailed(true)}
         />
       </Show>
     </Show>
   );
 }
 
-/** Up to three side-by-side fields share a row (as in the app's TextEmbed) */
+// --- embeds -------------------------------------------------------------------
+
+/** Up to three side-by-side fields share a row; a field on its own line gets its own */
 function fieldRows(fields: DraftField[]): DraftField[][] {
   const rows: DraftField[][] = [];
   for (const field of fields) {
@@ -53,6 +70,24 @@ function fieldRows(fields: DraftField[]): DraftField[][] {
     else rows.push([field]);
   }
   return rows;
+}
+
+/** Long descriptions fold, as in the app (over 600 characters) */
+function Description(props: { text: string }) {
+  const [open, setOpen] = createSignal(false);
+  const long = () => props.text.length > 600;
+  return (
+    <>
+      <div class="embed-description" classList={{ folded: long() && !open() }}>
+        <Markdown text={props.text} />
+      </div>
+      <Show when={long()}>
+        <button type="button" class="embed-more" onClick={() => setOpen(!open())}>
+          {open() ? t("preview.showLess") : t("preview.showMore")}
+        </button>
+      </Show>
+    </>
+  );
 }
 
 function EmbedCard(props: { embed: DraftEmbed }) {
@@ -65,9 +100,7 @@ function EmbedCard(props: { embed: DraftEmbed }) {
   const time = () => {
     if (!e().timestamp) return undefined;
     const d = new Date(e().timestamp);
-    return Number.isNaN(d.getTime())
-      ? undefined
-      : new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" }).format(d);
+    return Number.isNaN(d.getTime()) ? undefined : d;
   };
   return (
     <div
@@ -95,31 +128,27 @@ function EmbedCard(props: { embed: DraftEmbed }) {
           </div>
         </Show>
         <Show when={e().description.trim()}>
-          <div class="embed-description">
-            <Markdown text={e().description} />
-          </div>
+          <Description text={e().description} />
         </Show>
         <Show when={rows().length}>
-          <div class="embed-fields">
-            <For each={rows()}>
-              {(row) => (
-                <div class="embed-field-row" style={{ "grid-template-columns": `repeat(${row.length}, minmax(0, 1fr))` }}>
-                  <For each={row}>
-                    {(field) => (
-                      <div class="embed-field">
-                        <div class="embed-field-name">
-                          <Markdown text={field.name} inline />
-                        </div>
-                        <div class="embed-field-value">
-                          <Markdown text={field.value} />
-                        </div>
+          <For each={rows()}>
+            {(row) => (
+              <div class="embed-field-row" style={{ "grid-template-columns": `repeat(${row.length}, minmax(0, 1fr))` }}>
+                <For each={row}>
+                  {(field) => (
+                    <div class="embed-field">
+                      <div class="embed-field-name">
+                        <Markdown text={field.name} inline />
                       </div>
-                    )}
-                  </For>
-                </div>
-              )}
-            </For>
-          </div>
+                      <div class="embed-field-value">
+                        <Markdown text={field.value} />
+                      </div>
+                    </div>
+                  )}
+                </For>
+              </div>
+            )}
+          </For>
         </Show>
         <Show when={e().image}>
           <Picture src={e().image} class="embed-image" />
@@ -132,7 +161,7 @@ function EmbedCard(props: { embed: DraftEmbed }) {
             <span>
               {e().footerText.trim()}
               <Show when={e().footerText.trim() && time()}>{" · "}</Show>
-              {time()}
+              <Show when={time()}>{(d) => <time dateTime={d().toISOString()}>{calendarTime(d())}</time>}</Show>
             </span>
           </div>
         </Show>
@@ -144,100 +173,262 @@ function EmbedCard(props: { embed: DraftEmbed }) {
   );
 }
 
+// --- blocks ---------------------------------------------------------------------
+
+function LinkButton(props: { button: DraftButton }) {
+  const b = () => props.button;
+  const emojiOnly = () => !b().label.trim() && !!b().emoji.trim();
+  return (
+    <SafeLink href={isWebAddress(b().url) ? b().url : undefined} class={`zbutton${emojiOnly() ? " square" : ""}`} title={b().url}>
+      <Show when={b().emoji.trim()}>
+        <span class="zbutton-emoji">
+          <Markdown text={b().emoji.trim()} inline />
+        </span>
+      </Show>
+      <Show when={b().label.trim()}>
+        <span class="zbutton-label" dir="auto">
+          {b().label.trim()}
+        </span>
+      </Show>
+      <Show when={!emojiOnly()}>
+        <Icon name="external" size={16} />
+      </Show>
+    </SafeLink>
+  );
+}
+
+/** Hidden behind a blur until the reader asks (MediaBlocks.tsx Veil) */
+function Veil(props: { hidden: boolean; children: JSX.Element }) {
+  const [shown, setShown] = createSignal(false);
+  const veiled = () => props.hidden && !shown();
+  return (
+    <div class="veil" classList={{ veiled: veiled() }}>
+      <div aria-hidden={veiled() || undefined} inert={veiled() || undefined}>
+        {props.children}
+      </div>
+      <Show when={veiled()}>
+        <button type="button" class="veil-button" onClick={() => setShown(true)}>
+          {t("preview.spoilerButton")}
+        </button>
+      </Show>
+    </div>
+  );
+}
+
+function Media(props: { item: DraftMedia; class: string }) {
+  return (
+    <Veil hidden={props.item.spoiler}>
+      <Picture src={props.item.url} class={props.class} alt={props.item.description} title={props.item.description || undefined} />
+    </Veil>
+  );
+}
+
+function BlockView(props: { block: DraftBlock }): JSX.Element {
+  return (
+    <Switch>
+      <Match when={props.block.kind === "buttons"}>
+        <div class="zrow">
+          <For each={props.block.buttons}>{(b) => <LinkButton button={b} />}</For>
+        </div>
+      </Match>
+      <Match when={props.block.kind === "text" && props.block.text.trim()}>
+        <div class="block-text">
+          <Markdown text={props.block.text} />
+        </div>
+      </Match>
+      <Match when={props.block.kind === "section" && props.block.paragraphs.some((p) => p.trim())}>
+        <div class="section-row">
+          <div class="block-text">
+            <For each={props.block.paragraphs.filter((p) => p.trim())}>{(p) => <Markdown text={p} />}</For>
+          </div>
+          <Show when={props.block.accessory === "button"}>
+            <LinkButton button={props.block.button} />
+          </Show>
+          <Show when={props.block.accessory === "picture" && props.block.picture.url.trim()}>
+            <div class="thumb-box">
+              <Media item={props.block.picture} class="media-image" />
+            </div>
+          </Show>
+        </div>
+      </Match>
+      <Match when={props.block.kind === "gallery" && props.block.items.some((m) => m.url.trim())}>
+        <div class="gallery" data-count={Math.min(props.block.items.filter((m) => m.url.trim()).length, 5)}>
+          <For each={props.block.items.filter((m) => m.url.trim())}>{(m) => <Media item={m} class="media-image" />}</For>
+        </div>
+      </Match>
+      <Match when={props.block.kind === "separator"}>
+        <div
+          class="zseparator"
+          role={props.block.divider ? "separator" : "none"}
+          classList={{ line: props.block.divider, large: props.block.large }}
+        />
+      </Match>
+      <Match when={props.block.kind === "card" && props.block.children.length > 0}>
+        <div
+          class="zcard"
+          classList={{ accent: /^#[0-9A-Fa-f]{6}$/.test(props.block.accent) }}
+          style={/^#[0-9A-Fa-f]{6}$/.test(props.block.accent) ? { "--accent": props.block.accent } : undefined}
+        >
+          <Veil hidden={props.block.spoiler}>
+            <div class="zcard-blocks">
+              <For each={props.block.children}>{(b) => <BlockView block={b} />}</For>
+            </div>
+          </Veil>
+        </div>
+      </Match>
+    </Switch>
+  );
+}
+
+// --- the message ---------------------------------------------------------------------
+
+function fileSize(bytes: number): string {
+  const n = (v: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(v);
+  if (bytes > 1e6) return `${n(bytes / 1e6)} MB`;
+  if (bytes > 1e3) return `${n(bytes / 1e3)} KB`;
+  return `${bytes} B`;
+}
+
 export function Preview() {
   const m = () => draft.message;
-  const first = () => targets.find((x) => x.status === "ok")?.info;
-  const name = () => m().username.trim() || first()?.name || t("preview.webhook");
-  const avatar = () => m().avatarUrl.trim() || first()?.avatarUrl || "";
-  const embeds = createMemo(() => m().embeds.filter((e) => !embedIsEmpty(e)));
-  const now = () => new Intl.DateTimeFormat(locale(), { timeStyle: "short" }).format(new Date());
+  const first = () => targets.find((x) => x.status === "ok");
+  const name = () => m().username.trim() || first()?.info?.name || t("preview.webhook");
+  const avatar = () => m().avatarUrl.trim() || first()?.info?.avatarUrl || "";
+  const fallbackAvatar = () => defaultAvatar(first()?.info?.id ?? first()?.ref.id ?? "zrzur-hooks");
+  const nameColour = () => (/^#[0-9A-Fa-f]{6}$/.test(m().nameColour) ? m().nameColour : undefined);
+  const embeds = createMemo(() => (m().suppressEmbeds ? [] : m().embeds.filter((e) => !embedIsEmpty(e))));
+  const loose = () => files.filter((f) => !isUsedInEmbed(f.name));
+  const reactions = createMemo(() => [...new Set(m().reactions.map(reactionWire).filter(Boolean))]);
+  const [now] = createSignal(new Date());
   const empty = () =>
-    !m().content.trim() && embeds().length === 0 && m().rows.length === 0 && files.length === 0;
+    !m().content.trim() && m().embeds.every(embedIsEmpty) && m().blocks.length === 0 && files.length === 0;
 
   return (
-    <section class="preview" aria-label={t("preview.title")}>
-      <Show when={m().threadName.trim()}>
-        <div class="preview-thread">
-          <Icon name="thread" />
-          {t("preview.thread", { name: m().threadName.trim() })}
-        </div>
-      </Show>
-      <Show
-        when={!empty()}
-        fallback={
-          <div class="preview-empty">
-            <ZrzurMark class="preview-empty-mark" />
-            <p>{t("preview.empty")}</p>
-          </div>
-        }
-      >
-        <article class="message">
-          <div class="message-avatar">
-            <Show when={avatar()} fallback={<ZrzurMark class="message-avatar-mark" />}>
-              <Picture src={avatar()} class="message-avatar-img" />
-            </Show>
-          </div>
-          <div class="message-main">
-            <div class="message-head">
-              <span class="message-name" dir="auto">
-                {name()}
-              </span>
-              <span class="message-tag" title={t("preview.webhook")}>
-                <Icon name="webhook" />
-              </span>
-              <Show when={m().silent}>
-                <span class="message-tag" title={t("preview.silent")}>
-                  <Icon name="bell-off" />
-                </span>
-              </Show>
-              <time class="message-time">{t("preview.today", { time: now() })}</time>
+    <section class="chat" aria-label={t("preview.title")}>
+      <header class="chat-head">
+        <Icon name="hash" />
+        <span class="chat-head-name">{t("preview.channelName")}</span>
+        <Show when={m().silent}>
+          <span class="chat-head-tag" title={t("preview.silent")}>
+            <Icon name="bell-off" size={16} />
+            {t("preview.silent")}
+          </span>
+        </Show>
+      </header>
+      <div class="chat-body">
+        <Show when={m().threadName.trim()}>
+          <div class="thread-chip">
+            <Icon name="thread" />
+            <div>
+              <div class="thread-chip-name" dir="auto">
+                {m().threadName.trim()}
+              </div>
+              <div class="thread-chip-sub">{t("preview.newThread")}</div>
             </div>
-            <Show when={m().content.trim()}>
-              <div class="message-content">
-                <Markdown text={m().content} />
+          </div>
+        </Show>
+        <Show
+          when={!empty()}
+          fallback={
+            <div class="chat-empty">
+              <ZrzurMark class="chat-empty-mark" />
+              <p class="chat-empty-title">{t("preview.emptyTitle")}</p>
+              <p class="chat-empty-text">{t("preview.empty")}</p>
+            </div>
+          }
+        >
+          <article class="msg" aria-label={t("preview.title")}>
+            <Show when={parseMessageLink(m().replyTo)}>
+              <div class="msg-reply">
+                <span class="msg-reply-hook" />
+                <Icon name="undo" size={16} />
+                <span dir="auto">
+                  {m().replyMention ? "@" : ""}
+                  {t("preview.replyTo")}
+                </span>
               </div>
             </Show>
-            <Show when={files.length}>
-              <div class="message-files">
-                <For each={files.filter((f) => !isUsedInEmbed(f.name))}>
-                  {(f) => (
-                    <Show
-                      when={f.preview}
-                      fallback={
-                        <div class="file-chip">
-                          <Icon name="file" />
-                          <span dir="auto">{f.name}</span>
-                        </div>
-                      }
-                    >
-                      <img class="message-image" src={f.preview} alt={f.name} />
-                    </Show>
-                  )}
-                </For>
+            <div class="msg-row">
+              <div class="msg-info">
+                <Show when={avatar()} fallback={<img class="msg-avatar" src={fallbackAvatar()} alt="" />}>
+                  <Picture src={avatar()} class="msg-avatar" />
+                </Show>
               </div>
-            </Show>
-            <For each={embeds()}>{(e) => <EmbedCard embed={e} />}</For>
-            <For each={m().rows}>
-              {(row) => (
-                <div class="button-row">
-                  <For each={row.buttons}>
-                    {(b) => (
-                      <SafeLink href={isWebAddress(b.url) ? b.url : undefined} class="link-button">
-                        <Show when={b.emoji.trim()}>
-                          <span class="link-button-emoji">{b.emoji.trim()}</span>
-                        </Show>
-                        <span dir="auto">{b.label.trim()}</span>
-                        <Icon name="external" />
-                      </SafeLink>
+              <div class="msg-body">
+                <div class="msg-head">
+                  <span class="msg-name" dir="auto" style={nameColour() ? { color: nameColour() } : undefined}>
+                    {name()}
+                  </span>
+                  <span class="msg-badge" title={t("preview.webhook")}>
+                    <Icon name="webhook" size={16} label={t("preview.webhook")} />
+                  </span>
+                  <time class="msg-time" dateTime={now().toISOString()}>
+                    {calendarTime(now())}
+                  </time>
+                </div>
+                <div class="msg-content">
+                  <Show when={m().content.trim()}>
+                    <div class="msg-text">
+                      <Markdown text={m().content} />
+                    </div>
+                  </Show>
+                  <For each={loose()}>
+                    {(f) => (
+                      <Show
+                        when={f.preview}
+                        fallback={
+                          <div class="file-card">
+                            <span class="file-card-tile">
+                              <Icon name={f.file.type.startsWith("text/") ? "file-text" : "file"} />
+                            </span>
+                            <span class="file-card-info">
+                              <span class="file-card-name" dir="auto">
+                                {f.name}
+                              </span>
+                              <span class="file-card-size">{fileSize(f.file.size)}</span>
+                            </span>
+                            <span class="file-card-download">
+                              <Icon name="download" />
+                            </span>
+                          </div>
+                        }
+                      >
+                        <img class="attachment-image" src={f.preview} alt={f.name} />
+                      </Show>
                     )}
                   </For>
+                  <For each={embeds()}>{(e) => <EmbedCard embed={e} />}</For>
+                  <Show when={m().blocks.length}>
+                    <div class="zrows">
+                      <For each={m().blocks}>{(b) => <BlockView block={b} />}</For>
+                    </div>
+                  </Show>
+                  <Show when={reactions().length}>
+                    <div class="reactions">
+                      <For each={reactions()}>
+                        {(r) => (
+                          <span class="reaction">
+                            <span class="reaction-emoji">
+                              <Markdown text={/^[0-9A-Z]{26}$/.test(r) ? `:${r}:` : r} inline />
+                            </span>
+                            <span class="reaction-count">0</span>
+                          </span>
+                        )}
+                      </For>
+                      <Show when={m().restrictReactions}>
+                        <span class="reaction-note" title={t("preview.onlyThese")}>
+                          <Icon name="lock" size={16} />
+                        </span>
+                      </Show>
+                    </div>
+                  </Show>
                 </div>
-              )}
-            </For>
-          </div>
-        </article>
-      </Show>
-      <p class="preview-note">{t("preview.note")}</p>
+              </div>
+            </div>
+          </article>
+        </Show>
+      </div>
+      <p class="chat-note">{t("preview.note")}</p>
     </section>
   );
 }

@@ -73,13 +73,67 @@ function check(body, fileCount, editing = false) {
     }
   }
   if (total > 6000) return fail("FailedValidation", { error: "embeds hold more than 6000 characters" });
-  for (const row of body.components ?? []) {
-    if (row.type !== "ActionRow" || (row.components ?? []).length > 5) return fail("FailedValidation", { error: "row" });
-    for (const b of row.components) {
-      // a webhook no bot made may carry link buttons only
-      if (b.type !== "Button" || b.style !== "Link") return fail("FailedValidation", { error: "interactive components need a bot's webhook" });
-      if (!web(b.url) || len(b.url) > 512) return fail("FailedValidation", { error: "url must be an http(s) link without spaces" });
+  // blocks, as backend crates/core/models/src/v0/components.rs checks them
+  const budget = { parts: 0, text: 0 };
+  const link = (b) => b?.type === "Button" && b.style === "Link" && web(b.url) && len(b.url) <= 512 && (b.label || b.emoji);
+  const media = (m) => m && web(m.url) && len(m.description) <= 1024;
+  const block = (c, nested) => {
+    budget.parts += 1;
+    switch (c.type) {
+      case "ActionRow":
+        if (!(c.components ?? []).length || c.components.length > 5) return "row";
+        for (const b of c.components) {
+          budget.parts += 1;
+          // a webhook no bot made may carry link buttons only
+          if (!link(b)) return "interactive components need a bot's webhook";
+        }
+        return undefined;
+      case "Text":
+        if (!c.content) return "empty text";
+        budget.text += len(c.content);
+        return undefined;
+      case "Section":
+        if (!Array.isArray(c.text) || c.text.length < 1 || c.text.length > 3) return "section text";
+        if (c.button && c.thumbnail) return "a section has a button or a thumbnail, not both";
+        for (const x of c.text) budget.text += len(x);
+        if (c.button) { budget.parts += 1; if (!link(c.button)) return "section button"; }
+        if (c.thumbnail) { budget.parts += 1; if (!media(c.thumbnail)) return "thumbnail"; }
+        return undefined;
+      case "Gallery":
+        if (!(c.items ?? []).length || c.items.length > 10 || !c.items.every(media)) return "gallery";
+        return undefined;
+      case "Separator":
+        if (c.spacing !== undefined && c.spacing !== "Small" && c.spacing !== "Large") return "spacing";
+        return undefined;
+      case "Container":
+        if (nested) return "a container cannot hold a container";
+        if (c.accent !== undefined && !/^#[0-9A-Fa-f]{6}$/.test(c.accent)) return "accent";
+        if (!(c.components ?? []).length) return "empty container";
+        if (c.components.filter((x) => x.type === "ActionRow").length > 5) return "rows";
+        for (const x of c.components) { const e = block(x, true); if (e) return e; }
+        return undefined;
+      default:
+        return `unknown block ${c.type}`;
     }
+  };
+  const components = body.components ?? [];
+  if (components.filter((x) => x.type === "ActionRow").length > 5) return fail("FailedValidation", { error: "at most 5 rows" });
+  for (const c of components) {
+    const error = block(c, false);
+    if (error) return fail("FailedValidation", { error });
+  }
+  if (budget.parts > 40) return fail("FailedValidation", { error: "at most 40 components" });
+  if (budget.text > 4000) return fail("FailedValidation", { error: "blocks hold more than 4000 characters" });
+  const reactions = body.interactions?.reactions ?? [];
+  if (reactions.length > 20) return fail("FailedValidation", { error: "at most 20 reactions" });
+  for (const r of reactions) {
+    if (typeof r !== "string" || !(/^[0-9A-HJKMNP-TV-Z]{26}$/.test(r) || /^\p{Extended_Pictographic}|^\p{Regional_Indicator}/u.test(r))) {
+      return fail("InvalidOperation");
+    }
+  }
+  if (body.masquerade?.colour !== undefined && !/^#[0-9A-Fa-f]{6}$/.test(body.masquerade.colour)) return fail("FailedValidation", { error: "colour" });
+  for (const r of body.replies ?? []) {
+    if (!/^[0-9A-HJKMNP-TV-Z]{26}$/.test(r.id)) return fail("FailedValidation", { error: "reply" });
   }
   if (fileCount > 5) return fail("TooManyAttachments", { max: 5 });
   if (!editing && !body.content && !embeds.length && !(body.components ?? []).length && !fileCount) {
@@ -96,7 +150,12 @@ function stored(hook, body, files, id = ulid()) {
     author: hook.id,
     webhook: { name: body.username ?? hook.name, avatar: body.avatar_url ?? null },
     content: body.content ?? "",
-    masquerade: body.username || body.avatar_url ? { name: body.username, avatar: body.avatar_url } : undefined,
+    masquerade:
+      body.username || body.avatar_url || body.masquerade?.colour
+        ? { name: body.username, avatar: body.avatar_url, colour: body.masquerade?.colour }
+        : undefined,
+    interactions: body.interactions,
+    replies: (body.replies ?? []).map((r) => r.id),
     embeds: (body.embeds ?? []).map((e) => ({
       type: "Text",
       title: e.title,
@@ -217,7 +276,7 @@ const api = createServer(async (req, res) => {
       const body = JSON.parse((await readBody(req)).toString("utf8") || "{}");
       const problem = check(body, 0, true);
       if (problem) return send(problem.status, problem.body);
-      const next = stored(hook, { ...body, username: found.message.masquerade?.name, avatar_url: found.message.masquerade?.avatar }, [], messageId);
+      const next = stored(hook, { ...body, username: found.message.masquerade?.name, avatar_url: found.message.masquerade?.avatar, masquerade: found.message.masquerade, interactions: found.message.interactions }, [], messageId);
       found.message = next;
       return send(200, next);
     }

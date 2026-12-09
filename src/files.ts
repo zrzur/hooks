@@ -2,6 +2,7 @@
 // untrusted (a file may come from a stranger): it is rebuilt field by field,
 // cut to the server's limits, and anything unknown is dropped.
 
+import { blocksExport, blocksFrom } from "./blocks.ts";
 import {
   LIMITS,
   emptyEmbed,
@@ -97,28 +98,16 @@ export function messageFrom(raw: unknown): DraftMessage {
   message.pingEveryone = bool(m.pingEveryone);
   // (importFile turns this off again: a stranger's file must not ping a server)
 
-  // our rows, or ActionRows of link buttons
-  const rows = Array.isArray(m.rows) ? m.rows : Array.isArray(m.components) ? m.components : [];
-  for (const raw of rows.slice(0, LIMITS.rows)) {
-    const row = obj(raw);
-    if (!row) continue;
-    const list = Array.isArray(row.buttons) ? row.buttons : row.type === "ActionRow" ? row.components : undefined;
-    const buttons = arr(list, LIMITS.buttonsPerRow).flatMap((raw) => {
-      const b = obj(raw);
-      if (!b) return [];
-      // only link buttons: anything that would call a bot is dropped
-      if (b.type !== undefined && (b.type !== "Button" || b.style !== "Link")) return [];
-      return [
-        {
-          id: newId(),
-          label: str(b.label, LIMITS.buttonLabel),
-          url: str(b.url, LIMITS.buttonUrl),
-          emoji: str(typeof b.emoji === "string" ? b.emoji : "", LIMITS.emoji),
-        },
-      ];
-    });
-    if (buttons.length) message.rows.push({ id: newId(), buttons });
-  }
+  // cards and blocks (ours or the webhook form), or our older rows of buttons
+  message.blocks = blocksFrom(m.blocks ?? m.rows ?? m.components);
+  message.nameColour = colourOf(m.nameColour ?? obj(m.masquerade)?.colour);
+  const interactions = obj(m.interactions);
+  message.reactions = arr(m.reactions ?? interactions?.reactions, LIMITS.reactions)
+    .map((r) => str(r, LIMITS.emoji).trim())
+    .filter(Boolean);
+  message.restrictReactions = bool(m.restrictReactions ?? interactions?.restrict_reactions) && message.reactions.length > 0;
+  message.replyTo = str(m.replyTo, 200);
+  message.replyMention = bool(m.replyMention);
   return message;
 }
 
@@ -135,7 +124,7 @@ export function exportFile(draft: Draft): string {
         ...rest,
         fields: fields.map(({ id: _fid, ...f }) => f),
       })),
-      rows: message.rows.map((row) => ({ buttons: row.buttons.map(({ id: _bid, ...b }) => b) })),
+      blocks: blocksExport(message.blocks),
     },
   };
   return `${JSON.stringify(clean, null, 2)}\n`;
@@ -170,6 +159,7 @@ export function importFile(text: string, name: string): { ok: true; draft: Draft
   };
   // a file never decides to ping everyone, and its pictures wait for a click
   draft.message.pingEveryone = false;
+  draft.message.replyMention = false;
   draft.picturesHeld = true;
   return { ok: true, draft };
 }

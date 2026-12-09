@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { exportFile, importFile, loadDrafts, messageFrom, saveDrafts } from "../src/files.ts";
 import { isWebAddress, parseMessageLink, parseWebhookLink, webhookEndpoint } from "../src/links.ts";
 import { parseBlocks, parseInline, directionOf } from "../src/markdown.ts";
-import { emptyEmbed, emptyMessage, emptyRow, newDraft } from "../src/model.ts";
+import { emptyBlock, emptyEmbed, emptyMessage, newDraft } from "../src/model.ts";
 import { editBody, messageToDraft, sendBody } from "../src/payload.ts";
 import { checkMessage } from "../src/validate.ts";
 
@@ -74,14 +74,14 @@ test("limits and addresses are checked where they are", () => {
   e.image = "attachment://missing.png";
   e.fields.push({ id: "f", name: "only a name", value: "", inline: false });
   m.embeds.push(e);
-  const row = emptyRow();
+  const row = emptyBlock("buttons");
   row.buttons[0]!.url = "https://zrzur.com";
-  m.rows.push(row);
+  m.blocks.push(row);
   const keys = checkMessage(m).map((i) => `${i.key}@${i.path}`);
   assert.deepEqual(keys.sort(), [
     "bad-address@embeds.0.url",
     "bad-colour@embeds.0.colour",
-    "button-needs-label@rows.0.buttons.0.label",
+    "button-needs-label@blocks.0.buttons.0.label",
     "field-needs-both@embeds.0.fields.0",
     "missing-file@embeds.0.image",
     "too-long@content",
@@ -110,9 +110,9 @@ test("the body has only what is filled in", () => {
   e.image = "attachment://a.png";
   e.timestamp = "2026-12-09T10:00:00.000Z";
   m.embeds.push(e, emptyEmbed());
-  const row = emptyRow();
+  const row = emptyBlock("buttons");
   row.buttons[0] = { id: "x", label: "Site", url: "https://zrzur.com", emoji: "" };
-  m.rows.push(row);
+  m.blocks.push(row);
   assert.deepEqual(sendBody(m, ["a.png"]), {
     content: "Hello",
     username: "News",
@@ -166,8 +166,8 @@ test("a sent message comes back as a draft; only link buttons", () => {
   assert.equal(draft.embeds.length, 1);
   assert.equal(draft.embeds[0]!.colour, "#00FF00");
   assert.equal(draft.embeds[0]!.image, "https://i.example/a.png");
-  assert.equal(draft.rows.length, 1);
-  assert.equal(draft.rows[0]!.buttons.length, 1);
+  assert.equal(draft.blocks.length, 1);
+  assert.equal(draft.blocks[0]!.buttons.length, 1);
 });
 
 test("export and import keep the design and nothing else", () => {
@@ -206,7 +206,7 @@ test("an imported file is rebuilt: wrong types, extra keys and sizes are dropped
   assert.equal(m.embeds[0]!.title, "");
   assert.equal(m.embeds[0]!.colour, "");
   assert.deepEqual(m.embeds[0]!.fields, []);
-  assert.equal(m.rows.length, 0);
+  assert.equal(m.blocks.length, 0);
   assert.equal(JSON.stringify(m).includes(TOKEN), false);
   assert.equal(({} as Record<string, unknown>).polluted, undefined);
 });
@@ -312,4 +312,53 @@ test("a webhook link inside the message is a problem", () => {
   assert.ok(checkMessage(m).some((i) => i.key === "secret-link"));
   m.content = "https://zrzur.com/webhooks";
   assert.ok(!checkMessage(m).some((i) => i.key === "secret-link"));
+});
+
+test("cards, reactions, a reply and a name colour reach the server as Zrzur expects", () => {
+  const m = emptyMessage();
+  const card = emptyBlock("card");
+  card.accent = "#55DCC8";
+  card.children[0]!.text = "Inside";
+  const sep = emptyBlock("separator");
+  sep.large = true;
+  const gallery = emptyBlock("gallery");
+  gallery.items[0]!.url = "https://i.example/a.png";
+  gallery.items[0]!.spoiler = true;
+  card.children.push(sep, gallery);
+  const section = emptyBlock("section");
+  section.paragraphs = ["Left"];
+  section.accessory = "button";
+  section.button = { id: "b", label: "Open", url: "https://zrzur.com", emoji: "" };
+  m.blocks.push(card, section);
+  m.reactions = ["👍", ":01JF0000000000000000000001:"];
+  m.restrictReactions = true;
+  m.nameColour = "#FF7AA8";
+  m.replyTo = `https://zrzur.com/server/${ID}/channel/${ID}/01JF0000000000000000000002`;
+  assert.deepEqual(checkMessage(m), []);
+  const body = sendBody(m) as Record<string, unknown>;
+  assert.deepEqual(body.components, [
+    {
+      type: "Container",
+      accent: "#55DCC8",
+      components: [
+        { type: "Text", content: "Inside" },
+        { type: "Separator", divider: true, spacing: "Large" },
+        { type: "Gallery", items: [{ url: "https://i.example/a.png", spoiler: true }] },
+      ],
+    },
+    { type: "Section", text: ["Left"], button: { type: "Button", style: "Link", url: "https://zrzur.com", label: "Open" } },
+  ]);
+  assert.deepEqual(body.interactions, { reactions: ["👍", "01JF0000000000000000000001"], restrict_reactions: true });
+  assert.deepEqual(body.masquerade, { colour: "#FF7AA8" });
+  assert.deepEqual(body.replies, [{ id: "01JF0000000000000000000002", mention: false, fail_if_not_exists: true }]);
+});
+
+test("bad reactions, an empty block and a wrong reply are caught", () => {
+  const m = emptyMessage();
+  m.content = "x";
+  m.reactions = ["not an emoji"];
+  m.blocks.push(emptyBlock("text"));
+  m.replyTo = "https://example.com/nope";
+  const keys = checkMessage(m).map((i) => i.key).sort();
+  assert.deepEqual(keys, ["bad-reaction", "bad-reply", "empty-block"]);
 });

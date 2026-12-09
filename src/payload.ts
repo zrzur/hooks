@@ -1,7 +1,8 @@
 // The message as the Zrzur API takes it (`DataWebhookExecute`,
 // `DataWebhookEditMessage`), and back from a sent message for editing.
 
-import { attachmentName } from "./links.ts";
+import { blocksFrom, blocksWire } from "./blocks.ts";
+import { attachmentName, parseMessageLink } from "./links.ts";
 import {
   emptyEmbed,
   emptyMessage,
@@ -59,17 +60,7 @@ export function embedBody(embed: DraftEmbed): Json {
 }
 
 export function componentsBody(message: DraftMessage): Json[] {
-  return message.rows
-    .filter((row) => row.buttons.length > 0)
-    .map((row) => ({
-      type: "ActionRow",
-      components: row.buttons.map((b) => {
-        const button: Json = { type: "Button", style: "Link", url: b.url.trim() };
-        put(button, "label", b.label);
-        put(button, "emoji", b.emoji);
-        return button;
-      }),
-    }));
+  return blocksWire(message.blocks);
 }
 
 /** Body of `POST /webhooks/{id}/{token}` */
@@ -78,6 +69,8 @@ export function sendBody(message: DraftMessage, fileNames: readonly string[] = [
   if (message.content.trim()) body.content = message.content;
   put(body, "username", message.username);
   put(body, "avatar_url", message.avatarUrl);
+  // the name colour travels as a masquerade; name and picture above win over it
+  if (/^#[0-9A-Fa-f]{6}$/.test(message.nameColour)) body.masquerade = { colour: message.nameColour.toUpperCase() };
   const embeds = message.embeds.filter((e) => !embedIsEmpty(e)).map(embedBody);
   if (embeds.length) body.embeds = embeds;
   const components = componentsBody(message);
@@ -87,6 +80,12 @@ export function sendBody(message: DraftMessage, fileNames: readonly string[] = [
   if (message.silent) flags |= 1 << 12;
   if (flags) body.flags = flags;
   put(body, "thread_name", message.threadName);
+  const reactions = message.reactions.map(reactionWire).filter(Boolean);
+  if (reactions.length) {
+    body.interactions = { reactions, restrict_reactions: message.restrictReactions };
+  }
+  const reply = parseMessageLink(message.replyTo);
+  if (reply) body.replies = [{ id: reply, mention: message.replyMention, fail_if_not_exists: true }];
   // @everyone and role mentions notify only when asked for
   body.allowed_mentions = { parse: message.pingEveryone ? ["everyone", "roles", "users"] : ["users"] };
   if (fileNames.length) body.attachments = fileNames.map((filename, id) => ({ id, filename }));
@@ -164,16 +163,21 @@ export function messageToDraft(sent: unknown): DraftMessage {
     embed.timestamp = time && !Number.isNaN(new Date(time).getTime()) ? new Date(time).toISOString() : "";
     message.embeds.push(embed);
   }
-  const blocks = Array.isArray(m.components) ? m.components : [];
-  for (const raw of blocks.slice(0, 5)) {
-    const block = record(raw);
-    if (!block || block.type !== "ActionRow" || !Array.isArray(block.components)) continue;
-    const buttons = block.components.slice(0, 5).flatMap((raw) => {
-      const b = record(raw);
-      if (!b || b.type !== "Button" || b.style !== "Link") return [];
-      return [{ id: newId(), label: text(b.label, 80), url: text(b.url, 512), emoji: text(b.emoji, 32) }];
-    });
-    if (buttons.length) message.rows.push({ id: newId(), buttons });
+  message.blocks = blocksFrom(m.components);
+  const interactions = record(m.interactions);
+  if (interactions && Array.isArray(interactions.reactions)) {
+    message.reactions = interactions.reactions.slice(0, 20).map((r) => text(r, 32)).filter(Boolean);
+    message.restrictReactions = interactions.restrict_reactions === true;
+  }
+  if (masquerade && typeof masquerade.colour === "string" && /^#[0-9A-Fa-f]{6}$/.test(masquerade.colour)) {
+    message.nameColour = masquerade.colour.toUpperCase();
   }
   return message;
+}
+
+/** A custom emoji's id goes bare; `:id:` is how people paste it */
+export function reactionWire(value: string): string {
+  const v = value.trim();
+  const custom = /^:?([0-9A-HJKMNP-TV-Z]{26}):?$/i.exec(v);
+  return custom ? custom[1]!.toUpperCase() : v;
 }

@@ -4,7 +4,7 @@ import { t, type Key } from "../i18n/index.ts";
 import { charCount } from "../model.ts";
 import { draft, files } from "../state.ts";
 import { checkMessage, type Issue, type IssueKey } from "../validate.ts";
-import { Icon } from "./Icons.tsx";
+import { Icon, type IconName } from "./Icons.tsx";
 
 /** Everything to fix in the open design, kept up to date */
 export const issues = createRoot(() =>
@@ -27,6 +27,14 @@ const ISSUE_TEXT: Record<IssueKey, Key> = {
   "button-needs-address": "issue.buttonNeedsAddress",
   "too-many-files": "issue.tooManyFiles",
   "secret-link": "issue.secretLink",
+  "too-many-rows": "issue.tooManyRows",
+  "too-many-components": "issue.tooManyComponents",
+  "block-text-total": "issue.blockTextTotal",
+  "empty-block": "issue.emptyBlock",
+  "needs-picture": "issue.needsPicture",
+  "too-many-reactions": "issue.tooManyReactions",
+  "bad-reaction": "issue.badReaction",
+  "bad-reply": "issue.badReply",
 };
 
 export function issueText(issue: Issue): string {
@@ -53,13 +61,17 @@ interface TextProps {
   multiline?: boolean;
   rows?: number;
   hideLabel?: boolean;
+  /** A textarea that grows with its text (Message Studio) */
+  autosize?: boolean;
+  class?: string;
 }
 
 export function TextField(props: TextProps) {
   const id = createUniqueId();
   const error = createMemo(() => (props.path ? issueAt(props.path) : undefined));
   const count = createMemo(() => charCount(props.value));
-  const showCount = () => props.max !== undefined && count() > props.max * 0.8;
+  // the app shows the counter whenever there is a limit; amber from 90 %
+  const showCount = () => props.max !== undefined && (count() > 0 || props.max <= 256);
   const describedBy = () => [props.help && `${id}-help`, error() && `${id}-error`].filter(Boolean).join(" ") || undefined;
   const common = (): JSX.InputHTMLAttributes<HTMLInputElement> & JSX.TextareaHTMLAttributes<HTMLTextAreaElement> => ({
     id,
@@ -72,14 +84,14 @@ export function TextField(props: TextProps) {
     "aria-describedby": describedBy(),
   });
   return (
-    <div class="field" classList={{ invalid: !!error() }}>
+    <div class={`field${props.class ? ` ${props.class}` : ""}`} classList={{ invalid: !!error() }}>
       <div class="field-top">
         <label for={id} classList={{ "sr-only": !!props.hideLabel }}>
           {props.label}
         </label>
         <Show when={showCount()}>
-          <span class="field-count" classList={{ over: count() > props.max! }}>
-            {t("common.characters", { n: count(), max: props.max! })}
+          <span class="field-count" classList={{ near: count() >= props.max! * 0.9, over: count() > props.max! }}>
+            {`${count()} / ${props.max!}`}
           </span>
         </Show>
       </div>
@@ -94,7 +106,15 @@ export function TextField(props: TextProps) {
           />
         }
       >
-        <textarea {...common()} rows={props.rows ?? 4} onInput={(e) => props.onInput(e.currentTarget.value)} />
+        <textarea
+          {...common()}
+          rows={props.rows ?? 4}
+          ref={(el) => props.autosize && queueMicrotask(() => grow(el))}
+          onInput={(e) => {
+            props.onInput(e.currentTarget.value);
+            if (props.autosize) grow(e.currentTarget);
+          }}
+        />
       </Show>
       <Show when={props.help}>
         <p class="field-help" id={`${id}-help`}>
@@ -103,7 +123,7 @@ export function TextField(props: TextProps) {
       </Show>
       <Show when={error()}>
         <p class="field-error" id={`${id}-error`} role="alert">
-          <Icon name="alert" />
+          <Icon name="alert" size={14} />
           {error()}
         </p>
       </Show>
@@ -111,10 +131,16 @@ export function TextField(props: TextProps) {
   );
 }
 
-export function Toggle(props: { label: string; checked: boolean; onChange: (on: boolean) => void; help?: string }) {
+/** Grow a textarea to its text, up to a limit (then it scrolls) */
+function grow(el: HTMLTextAreaElement) {
+  el.style.height = "auto";
+  el.style.height = `${Math.min(el.scrollHeight + 2, 480)}px`;
+}
+
+export function Toggle(props: { label: string; checked: boolean; onChange: (on: boolean) => void; help?: string; disabled?: boolean }) {
   const id = createUniqueId();
   return (
-    <div class="toggle-row">
+    <div class="toggle-row" classList={{ disabled: !!props.disabled }}>
       <label class="toggle" for={id}>
         <span class="toggle-text">
           <span>{props.label}</span>
@@ -122,7 +148,7 @@ export function Toggle(props: { label: string; checked: boolean; onChange: (on: 
             <span class="toggle-help">{props.help}</span>
           </Show>
         </span>
-        <input id={id} type="checkbox" role="switch" checked={props.checked} onChange={(e) => props.onChange(e.currentTarget.checked)} />
+        <input id={id} type="checkbox" role="switch" disabled={props.disabled} checked={props.checked} onChange={(e) => props.onChange(e.currentTarget.checked)} />
         <span class="toggle-track" aria-hidden="true">
           <span class="toggle-thumb" />
         </span>
@@ -131,25 +157,25 @@ export function Toggle(props: { label: string; checked: boolean; onChange: (on: 
   );
 }
 
-/** A box with a heading: the one card style of the page */
-export function Section(props: { title: string; icon: string; children: JSX.Element; aside?: JSX.Element; id?: string }) {
+/** A settings section as the app draws one: a quiet title above a card */
+export function Section(props: { title: string; icon: IconName; children: JSX.Element; aside?: JSX.Element; id?: string }) {
   const id = createUniqueId();
   return (
-    <section class="box" aria-labelledby={id} id={props.id}>
-      <header class="box-head">
+    <section class="section" aria-labelledby={id} id={props.id}>
+      <header class="section-head">
         <h2 id={id}>
-          <Icon name={props.icon} />
+          <Icon name={props.icon} size={16} />
           {props.title}
         </h2>
         {props.aside}
       </header>
-      <div class="box-body">{props.children}</div>
+      <div class="panel">{props.children}</div>
     </section>
   );
 }
 
 export function IconButton(props: {
-  icon: string;
+  icon: IconName;
   label: string;
   onClick: () => void;
   disabled?: boolean;
@@ -165,7 +191,7 @@ export function IconButton(props: {
       disabled={props.disabled}
       onClick={() => props.onClick()}
     >
-      <Icon name={props.icon} />
+      <Icon name={props.icon} size={18} />
     </button>
   );
 }

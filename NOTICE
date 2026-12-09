@@ -10,8 +10,14 @@ look and the Zrzur webhook API, both of which are their own projects.
 
 Third-party parts included in the built site:
 - Solid (solid-js), MIT License, Copyright (c) 2016-2025 Ryan Carniato
-- IBM Plex Sans and IBM Plex Sans Arabic, SIL Open Font License 1.1, Copyright IBM Corp.,
-  packaged by Fontsource (@fontsource-variable/ibm-plex-sans, @fontsource/ibm-plex-sans-arabic)
+- IBM Plex Sans, IBM Plex Sans Arabic and IBM Plex Mono, SIL Open Font License 1.1,
+  Copyright IBM Corp., packaged by Fontsource (@fontsource-variable/ibm-plex-sans,
+  @fontsource/ibm-plex-sans-arabic, @fontsource/ibm-plex-mono); the same fonts the Zrzur app uses
+- Icons (src/icons.gen.ts): Hugeicons free "Stroke Rounded", MIT License, Copyright (c) 2025
+  Hugeicons, as bundled in the Zrzur web app, plus Zrzur's own drawings
+
+Zrzur's own artwork, not covered by the AGPL (see the trademark note below):
+- public/avatars/: the default pictures of the Zrzur app (see public/avatars/SOURCES.md)
 
 The Zrzur name, the word mark زرزور and the Zrzur logo are trademarks of the Zrzur project and
 are not licensed under the AGPL. A fork must use its own name and logo.

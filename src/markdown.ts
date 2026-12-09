@@ -177,6 +177,8 @@ export function parseBlocks(src: string, depth = 0): Block[] {
   const blocks: Block[] = [];
   let para: string[] = [];
   const endPara = () => {
+    // empty lines stay as line breaks, as Zrzur keeps them
+    while (para.length && !para[para.length - 1]!.trim()) para.pop();
     if (para.length) {
       blocks.push({ t: "p", c: parseInline(para.join("\n")) });
       para = [];
@@ -194,6 +196,13 @@ export function parseBlocks(src: string, depth = 0): Block[] {
         i = close + 1;
         continue;
       }
+    }
+    // ">>> " quotes everything after it
+    if (/^>>>(\s|$)/.test(line) && depth < MAX_DEPTH) {
+      endPara();
+      const rest = [line.replace(/^>>>\s?/, ""), ...lines.slice(i + 1)].join("\n");
+      blocks.push({ t: "quote", c: parseBlocks(rest, depth + 1) });
+      break;
     }
     if (line.startsWith(">") && depth < MAX_DEPTH) {
       endPara();
@@ -234,7 +243,8 @@ export function parseBlocks(src: string, depth = 0): Block[] {
       continue;
     }
     if (!line.trim()) {
-      endPara();
+      if (para.length) para.push("");
+      else if (blocks.length) para.push("");
       i += 1;
       continue;
     }

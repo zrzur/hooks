@@ -89,6 +89,10 @@ function avatarOf(avatar: unknown): string | undefined {
 }
 
 /** The file server's address for a file id (`cdn` next to `api`) */
+export function fileAddress(id: string, tag: string): string | undefined {
+  return avatarAddress(id, tag);
+}
+
 function avatarAddress(id: string, tag: string): string | undefined {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return undefined;
   const bucket = /^[a-z_]{1,32}$/.test(tag) ? tag : "avatars";
