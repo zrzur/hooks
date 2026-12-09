@@ -27,6 +27,7 @@ const WANTED = {
   more: "dots-three", sparkle: "sparkle", megaphone: "megaphone", robot: "robot", search: "magnifying-glass",
   card: "square", text: "text-aa", note: "note-pencil", gear: "gear-six", translate: "translate", minus: "minus", users: "users", "plus-circle": "plus-circle",
   calendar: "calendar", gift: "gift", wrench: "wrench", templates: "squares-four", "hand-wave": "hand-waving", confetti: "confetti", poll: "poll", live: "video-camera",
+  shield: "shield-check", question: "question", recruit: "user-plus", game: "game-controller", partners: "users-three", badge: "identification-badge", rules: "list-checks",
 };
 
 const table = {};

@@ -11,6 +11,7 @@ import {
   type DraftEmbed,
   type DraftMessage,
   type Notify,
+  LIMITS,
 } from "./model.ts";
 
 type Json = Record<string, unknown>;
@@ -72,6 +73,15 @@ export function componentsBody(message: DraftMessage, uploaded?: UploadedFiles):
   return blocksWire(message.blocks, uploaded);
 }
 
+/** The messages to reply to: links or ids, one per line (or space), up to five, no repeats */
+export function replyParts(message: DraftMessage): string[] {
+  return message.replyTo.split(/\s+/).filter(Boolean);
+}
+
+export function replyIds(message: DraftMessage): string[] {
+  return [...new Set(replyParts(message).map((x) => parseMessageLink(x)).filter((x): x is string => !!x))].slice(0, LIMITS.replies);
+}
+
 /** What `allowed_mentions.parse` lists for each choice */
 export function mentionKinds(notify: Notify): string[] {
   switch (notify) {
@@ -125,8 +135,9 @@ export function sendBody(message: DraftMessage, fileNames: readonly string[] = [
   if (reactions.length) {
     body.interactions = { reactions, restrict_reactions: message.restrictReactions };
   }
-  const reply = parseMessageLink(message.replyTo);
-  if (reply) body.replies = [{ id: reply, mention: message.replyMention, fail_if_not_exists: true }];
+  const replies = replyIds(message);
+  const reply = replies.length > 0;
+  if (reply) body.replies = replies.map((id) => ({ id, mention: message.replyMention, fail_if_not_exists: true }));
   // @everyone and role mentions notify only when asked for. Once this is
   // sent, a reply notifies its author only with `replied_user`.
   body.allowed_mentions = {

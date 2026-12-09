@@ -6,6 +6,7 @@ import { draft, editing, files } from "../state.ts";
 import { editKeepsOldPictures } from "../payload.ts";
 import { checkMessage, type Issue, type IssueKey } from "../validate.ts";
 import { Icon, type IconName } from "./Icons.tsx";
+import { TextTools } from "./TextTools.tsx";
 
 /** Everything to fix in the open design, kept up to date */
 export const issues = createRoot(() =>
@@ -52,6 +53,7 @@ const ISSUE_TEXT: Record<IssueKey, Key> = {
   "too-many-tags": "issue.tooManyTags",
   "tags-need-thread": "issue.tagsNeedThread",
   "edit-old-pictures": "issue.editOldPictures",
+  "too-many-replies": "issue.tooManyReplies",
 };
 
 export function issueText(issue: Issue): string {
@@ -81,10 +83,13 @@ interface TextProps {
   /** A textarea that grows with its text (Message Studio) */
   autosize?: boolean;
   class?: string;
+  /** The formatting bar above a multiline field */
+  tools?: boolean;
 }
 
 export function TextField(props: TextProps) {
   const id = createUniqueId();
+  let area: HTMLTextAreaElement | undefined;
   const error = createMemo(() => (props.path ? issueAt(props.path) : undefined));
   const count = createMemo(() => charCount(props.value));
   // the app shows the counter whenever there is a limit; amber from 90 %
@@ -123,10 +128,23 @@ export function TextField(props: TextProps) {
           />
         }
       >
+        <Show when={props.tools}>
+          <TextTools
+            target={() => area}
+            value={() => props.value}
+            onChange={(v) => {
+              props.onInput(v);
+              if (props.autosize && area) queueMicrotask(() => grow(area!));
+            }}
+          />
+        </Show>
         <textarea
           {...common()}
           rows={props.rows ?? 4}
-          ref={(el) => props.autosize && queueMicrotask(() => grow(el))}
+          ref={(el) => {
+            area = el;
+            if (props.autosize) queueMicrotask(() => grow(el));
+          }}
           onInput={(e) => {
             props.onInput(e.currentTarget.value);
             if (props.autosize) grow(e.currentTarget);

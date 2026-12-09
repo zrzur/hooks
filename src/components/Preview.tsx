@@ -6,7 +6,7 @@ import { fileAddress } from "../api.ts";
 import { filesInBlocks } from "../blocks.ts";
 import { attachmentName, isWebAddress, parseChannelLink, parseMessageLink, storedFileId } from "../links.ts";
 import { embedIsEmpty, type DraftBlock, type DraftButton, type DraftEmbed, type DraftField, type DraftMedia } from "../model.ts";
-import { reactionWire } from "../payload.ts";
+import { reactionWire, replyIds } from "../payload.ts";
 import { draft, files, showPictures, targets } from "../state.ts";
 import { Icon, ZrzurMark } from "./Icons.tsx";
 import { Markdown, SafeLink, calendarTime, directionOf } from "./Markdown.tsx";
@@ -407,16 +407,18 @@ export function Preview() {
           }
         >
           <article class="msg" aria-label={t("preview.title")}>
-            <Show when={parseMessageLink(m().replyTo)}>
-              <div class="msg-reply">
-                <span class="msg-reply-hook" />
-                <Icon name="undo" size={16} />
-                <span dir="auto">
-                  {m().replyMention ? "@" : ""}
-                  {t("preview.replyTo")}
-                </span>
-              </div>
-            </Show>
+            <For each={replyIds(m())}>
+              {() => (
+                <div class="msg-reply">
+                  <span class="msg-reply-hook" />
+                  <Icon name="undo" size={16} />
+                  <span dir="auto">
+                    {m().replyMention ? "@" : ""}
+                    {t("preview.replyTo")}
+                  </span>
+                </div>
+              )}
+            </For>
             <div class="msg-row">
               <div class="msg-info">
                 <Show when={avatar()} fallback={<img class="msg-avatar" src={fallbackAvatar()} alt="" />}>

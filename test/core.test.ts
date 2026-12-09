@@ -9,7 +9,8 @@ import { parseBlocks, parseInline, directionOf } from "../src/markdown.ts";
 import { emptyBlock, emptyEmbed, emptyMessage, newDraft } from "../src/model.ts";
 import { editBody, editKeepsOldPictures, embedsKey, messageToDraft, referencedFiles, sendBody, threadOf } from "../src/payload.ts";
 import { PERMISSION, missing } from "../src/permissions.ts";
-import { TEMPLATES } from "../src/templates.ts";
+import { designFromHash, shareLink } from "../src/share.ts";
+import { TEMPLATES, next } from "../src/templates.ts";
 import { checkMessage, isReaction } from "../src/validate.ts";
 
 const API = "https://api.zrzur.com";
@@ -502,4 +503,49 @@ test("keycap emoji are reactions the server takes", () => {
   assert.equal(isReaction("1️⃣"), true);
   assert.equal(isReaction("#️⃣"), true);
   assert.equal(isReaction("1"), false);
+});
+
+test("a share link carries the design and opens it like an imported file", async () => {
+  const draft = newDraft();
+  draft.name = "Sports night";
+  draft.message.content = "Kick-off <t:1796855820:F> @everyone";
+  draft.message.notify = "everyone";
+  const link = await shareLink(draft, "https://hooks.zrzur.com/");
+  assert.ok(link?.startsWith("https://hooks.zrzur.com/#d="));
+  const back = await designFromHash(link!.slice(link!.indexOf("#")));
+  assert.ok(back?.ok);
+  assert.equal(back.draft.message.content, draft.message.content);
+  // like a file: a link someone sends you cannot ping everyone by itself
+  assert.notEqual(back.draft.message.notify, "everyone");
+  assert.equal(back.draft.picturesHeld, true);
+  assert.equal(await designFromHash("#other"), undefined);
+  assert.deepEqual(await designFromHash("#d=not*base64"), { ok: false, error: "not-a-design" });
+  assert.deepEqual(await designFromHash("#d=AAAA"), { ok: false, error: "not-a-design" });
+});
+
+test("up to five replies, links or ids, one per line", () => {
+  const m = emptyMessage();
+  m.content = "Answering these";
+  const ids = ["01JF0000000000000000000001", "01JF0000000000000000000002", "01JF0000000000000000000003"];
+  m.replyTo = `${ids[0]}
+https://zrzur.com/server/${ids[1]}/channel/${ids[1]}/${ids[1]}
+${ids[2]} ${ids[2]}`;
+  m.replyMention = true;
+  const body = sendBody(m, []) as { replies?: Array<{ id: string; mention: boolean }> };
+  assert.deepEqual(body.replies?.map((r) => r.id), ids);
+  assert.ok(body.replies?.every((r) => r.mention));
+  assert.equal(checkMessage(m, [], false).length, 0);
+  m.replyTo = Array.from({ length: 6 }, (_, i) => `01JF000000000000000000000${i}`).join(String.fromCharCode(10));
+  assert.ok(checkMessage(m, [], false).some((i) => i.key === "too-many-replies"));
+});
+
+test("templates put their times on the next such weekday, never in the past", () => {
+  const wed = new Date(2026, 11, 9, 21, 0, 0); // a Wednesday evening
+  const fri = new Date(next(5, 20, wed) * 1000);
+  assert.equal(fri.getDay(), 5);
+  assert.equal(fri.getHours(), 20);
+  assert.equal(fri.getDate(), 11);
+  // the same weekday, later that day: today; earlier: next week
+  assert.equal(new Date(next(3, 22, wed) * 1000).getDate(), 9);
+  assert.equal(new Date(next(3, 20, wed) * 1000).getDate(), 16);
 });

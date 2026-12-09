@@ -3,12 +3,17 @@
 Design a message and send it to your Zrzur server through a webhook: text, a custom name,
 picture and name colour, embeds, cards and blocks (text, text with a picture or button beside
 it, galleries, files shown in place, separators, link buttons, coloured strips, spoilers),
-reactions members can vote with, a reply to another message (pinging its author or not), files,
+reactions members can vote with, replies to up to five messages (pinging their authors or not), files,
 posting into a thread or starting a forum post with tags, and who the mentions may notify. The
 preview is drawn the way the Zrzur app draws a message, with the app's colours, fonts, sizes and
 default pictures. Edit or delete a message the webhook sent (its uploaded files stay), and keep
-your designs in the browser or as files. Nine ready-made templates (welcome and rules,
-announcement, event, poll, update notes, giveaway, going live, maintenance, links) start you off.
+your designs in the browser, as files, or as a share link (the design lives in the part of the
+link after `#`, which browsers never send to a server). A formatting bar over each text field
+adds bold, italic, underline, strikethrough, spoilers, code, headings, quotes, lists, links,
+mentions of people, roles and channels, and times (`<t:…>`) that every reader sees in their own
+time zone. Fifteen ready-made templates (welcome and rules, detailed rules, FAQ, roles guide,
+join the team, announcement, event, tournament, poll, update notes, giveaway, going live,
+maintenance, links, partners) start you off; their dates are live times.
 
 Before sending, the site checks the design against the server's own rules and shows, for each
 webhook, which of its permissions the design lacks (embeds, files, own name and picture,
@@ -87,7 +92,7 @@ Checked against the backend's `main` on 2026-12-09 (`crates/delta/src/routes/web
 | `components`: link buttons, Text, Section, Gallery, File, Separator, Container | yes |
 | interactive buttons and selects | no: only a webhook a bot made may send them, and a bot must answer them |
 | `interactions.reactions`, `restrict_reactions` | yes |
-| `replies` (up to 5), `allowed_mentions.replied_user` | one reply, ping or not |
+| `replies` (up to 5), `allowed_mentions.replied_user` | yes, ping or not |
 | `allowed_mentions.parse` | yes: nobody / people / + roles / + @everyone |
 | `flags` 4 (no link previews), 4096 (silent) | yes |
 | `?thread_id`, `thread_name`, `applied_tags` | yes |

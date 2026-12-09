@@ -2,9 +2,12 @@ import { For, Show, createEffect, createSignal, onCleanup, onMount } from "solid
 import { unwrap } from "solid-js/store";
 
 import { deleteMessage, editMessage, sendMessage, uploadFile } from "./api.ts";
+import { defaultAvatar } from "./avatars.ts";
 import { blocksUseNewFiles } from "./blocks.ts";
+import { designFromHash, shareLink } from "./share.ts";
 import { TEMPLATES, hasExampleLinks, type Template } from "./templates.ts";
 import { Editor, errorText } from "./components/Editor.tsx";
+import { LanguageMenu } from "./components/LanguageMenu.tsx";
 import { issueText, issues } from "./components/Fields.tsx";
 import { Icon, ZrzurMark } from "./components/Icons.tsx";
 import { Preview } from "./components/Preview.tsx";
@@ -40,32 +43,25 @@ function Header(props: { onDrafts: () => void; onTemplates: () => void }) {
     <header class="topbar">
       <a class="brand" href="https://zrzur.com" rel="noopener noreferrer">
         <ZrzurMark class="brand-mark" />
-        <span class="brand-text">
-          <span class="brand-name">{t("app.name")}</span>
-          <span class="brand-tag">{t("app.tagline")}</span>
-        </span>
+        <span class="brand-name">{t("app.name")}</span>
+        <span class="brand-divider" aria-hidden="true" />
+        <span class="brand-tag">{t("app.tagline")}</span>
       </a>
-      <div class="topbar-actions">
-        <button type="button" class="btn ghost" onClick={() => props.onTemplates()}>
-          <Icon name="templates" />
+      <nav class="topbar-actions" aria-label={t("app.name")}>
+        <button type="button" class="top-button" onClick={() => props.onTemplates()}>
+          <Icon name="templates" size={18} />
           <span class="hide-narrow">{t("templates.title")}</span>
         </button>
-        <button type="button" class="btn ghost" onClick={() => props.onDrafts()}>
-          <Icon name="folder" />
+        <button type="button" class="top-button" onClick={() => props.onDrafts()}>
+          <Icon name="folder" size={18} />
           <span class="hide-narrow">{t("drafts.title")}</span>
         </button>
-        <label class="lang-select">
-          <Icon name="globe" />
-          <span class="sr-only">{t("app.language")}</span>
-          <select value={lang()} onChange={(e) => setLang(e.currentTarget.value as Lang)}>
-            <For each={LANGUAGES}>{(l) => <option value={l.code}>{l.name}</option>}</For>
-          </select>
-        </label>
-      </div>
+        <span class="topbar-divider" aria-hidden="true" />
+        <LanguageMenu />
+      </nav>
     </header>
   );
 }
-
 
 /** Ready-made designs, in the open language */
 function TemplatesDialog(props: { open: boolean; onClose: () => void }) {
@@ -147,6 +143,18 @@ function DraftsDialog(props: { open: boolean; onClose: () => void }) {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  const shareNow = async () => {
+    if (issues().some((i) => i.key === "secret-link")) return toast(t("issue.secretLink"), "error");
+    const link = await shareLink(unwrap(draft), `${location.origin}${location.pathname}`);
+    if (!link) return toast(t("share.tooLong"), "error");
+    try {
+      await navigator.clipboard.writeText(link);
+      toast(t("share.copied"), "ok");
+    } catch {
+      // no clipboard (a plain http page, or refused): show it to copy by hand
+      prompt(t("share.copyHere"), link);
+    }
+  };
   const importNow = async (file: File | undefined) => {
     if (fileInput) fileInput.value = "";
     if (!file) return;
@@ -224,6 +232,10 @@ function DraftsDialog(props: { open: boolean; onClose: () => void }) {
           <button type="button" class="btn" onClick={exportNow}>
             <Icon name="download" />
             {t("drafts.export")}
+          </button>
+          <button type="button" class="btn" onClick={() => void shareNow()}>
+            <Icon name="link" />
+            {t("share.copy")}
           </button>
           <input
             ref={fileInput}
@@ -362,36 +374,102 @@ function SendBar() {
     }
   };
 
+  /** Bring the first field with a problem into view */
+  const showFirstIssue = () => {
+    const field = document.querySelector<HTMLElement>('.pane-editor [aria-invalid="true"], .pane-editor .field-error');
+    if (!field) return toast(issueText(issues()[0]!), "error");
+    field.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (field.matches("input, textarea")) field.focus({ preventScroll: true });
+  };
+  /** Nothing written yet: not a mistake, just a start */
+  const onlyEmpty = () => issues().length > 0 && issues().every((i) => i.key === "nothing");
+  const shown = () => ready().filter((x) => x.status === "ok").slice(0, 3);
+  const pingsEveryone = () =>
+    draft.message.notify === "everyone" && /@(everyone|online)/.test(draft.message.content) && !editing();
+
   return (
-    <div class="sendbar">
-      <span class="sendbar-status" classList={{ bad: issues().length > 0 }}>
-        <Icon name={issues().length ? "alert" : "check"} />
-        <span>{status()}</span>
-      </span>
-      <Show when={draft.message.notify === "everyone" && /@(everyone|online)/.test(draft.message.content) && !editing()}>
-        <span class="sendbar-ping">
-          <Icon name="bell" />
-          {t("send.pingsEveryone")}
+    <div class="sendbar" classList={{ bad: issues().length > 0 && !onlyEmpty() }} role="region" aria-label={t("send.send")}>
+      <div class="sendbar-text">
+        <Show
+          when={!onlyEmpty()}
+          fallback={
+            <span class="sendbar-status muted">
+              <Icon name="note" size={18} />
+              <span>{t("send.empty")}</span>
+            </span>
+          }
+        >
+        <Show
+          when={issues().length === 0}
+          fallback={
+            <button type="button" class="sendbar-issues" onClick={showFirstIssue}>
+              <Icon name="alert" size={18} />
+              <span>{status()}</span>
+            </button>
+          }
+        >
+          <Show
+            when={ready().length}
+            fallback={
+              <span class="sendbar-status muted">
+                <Icon name="webhook" size={18} />
+                <span>{t("send.noTarget")}</span>
+              </span>
+            }
+          >
+            <span class="sendbar-avatars" aria-hidden="true">
+              <For each={shown()}>
+                {(x) => (
+                  <span class="sendbar-avatar">
+                    <img src={x.info?.avatarUrl || defaultAvatar(x.ref.id)} alt="" referrerPolicy="no-referrer" />
+                  </span>
+                )}
+              </For>
+            </span>
+            <span class="sendbar-status">
+              <span>{editing() ? t("send.editingShort") : status()}</span>
+            </span>
+          </Show>
+        </Show>
+        </Show>
+        <span class="sendbar-chips">
+          <Show when={pingsEveryone()}>
+            <span class="chip warn">
+              <Icon name="bell" size={14} />
+              {t("send.pingsEveryone")}
+            </span>
+          </Show>
+          <Show when={hasExampleLinks(draft.message)}>
+            <span class="chip warn">
+              <Icon name="link" size={14} />
+              {t("templates.exampleLinks")}
+            </span>
+          </Show>
+          <Show when={isDirty()}>
+            <span class="chip">{t("drafts.unsaved")}</span>
+          </Show>
         </span>
-      </Show>
-      <Show when={hasExampleLinks(draft.message)}>
-        <span class="sendbar-ping">
-          <Icon name="link" />
-          {t("templates.exampleLinks")}
-        </span>
-      </Show>
-      <Show when={isDirty()}>
-        <span class="sendbar-unsaved">{t("drafts.unsaved")}</span>
-      </Show>
+      </div>
       <div class="sendbar-actions">
         <Show when={editing()}>
+          <button type="button" class="btn text" disabled={busy()} onClick={() => setEditing(undefined)}>
+            {t("edit.stop")}
+          </button>
           <button type="button" class="btn danger" disabled={busy()} onClick={() => void remove()}>
             <Icon name="trash" />
-            {t("send.delete")}
+            <span class="hide-narrow">{t("send.delete")}</span>
           </button>
         </Show>
-        <button type="button" class="btn primary big" disabled={busy()} aria-busy={busy()} onClick={() => void send()}>
-          <Icon name={editing() ? "save" : "send"} />
+        <button
+          type="button"
+          class="btn primary send-button"
+          disabled={busy()}
+          aria-busy={busy()}
+          onClick={() => void send()}
+        >
+          <Show when={busy()} fallback={<Icon name={editing() ? "save" : "send"} />}>
+            <span class="spinner" aria-hidden="true" />
+          </Show>
           {label()}
         </button>
       </div>
@@ -412,6 +490,15 @@ export function App() {
 
   onMount(() => {
     restoreTargets();
+    // a shared design in the address (#d=…): open it like an imported file
+    void designFromHash(location.hash).then((result) => {
+      if (!result) return;
+      history.replaceState(null, "", `${location.pathname}${location.search}`);
+      if (!result.ok) return toast(t("share.broken"), "error");
+      clearFiles();
+      openDraft(result.draft, false);
+      toast(t("share.opened"), "ok");
+    });
     const warn = (e: BeforeUnloadEvent) => {
       if (isDirty()) e.preventDefault();
     };
@@ -436,6 +523,20 @@ export function App() {
       <main id="main" class="layout" data-tab={tab()}>
         <div class="pane pane-editor">
           <Editor />
+          <footer class="footer">
+            <p>{t("footer.privacy")}</p>
+            <p>
+              <a href={SOURCE_URL} rel="noopener noreferrer">
+                {t("footer.source")}
+              </a>
+              {" · "}
+              {t("footer.license")}
+              {" · "}
+              <a href="https://zrzur.com" rel="noopener noreferrer">
+                {t("footer.zrzur")}
+              </a>
+            </p>
+          </footer>
         </div>
         <div class="pane pane-preview">
           <div class="preview-sticky">
@@ -454,22 +555,8 @@ export function App() {
             <Preview />
           </div>
         </div>
+        <SendBar />
       </main>
-      <SendBar />
-      <footer class="footer">
-        <p>{t("footer.privacy")}</p>
-        <p>
-          <a href={SOURCE_URL} rel="noopener noreferrer">
-            {t("footer.source")}
-          </a>
-          {" · "}
-          {t("footer.license")}
-          {" · "}
-          <a href="https://zrzur.com" rel="noopener noreferrer">
-            {t("footer.zrzur")}
-          </a>
-        </p>
-      </footer>
       <DraftsDialog open={draftsOpen()} onClose={() => setDraftsOpen(false)} />
       <TemplatesDialog open={templatesOpen()} onClose={() => setTemplatesOpen(false)} />
       <Toasts />

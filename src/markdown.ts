@@ -25,7 +25,7 @@ const MAX_DEPTH = 6;
 const LINK = /^\[([^\]\n]{1,256})\]\((https?:\/\/[^\s()<>]{1,2048})\)/i;
 const AUTOLINK = /^https?:\/\/[^\s<>]*[^\s<>.,:;"'!?)\]]/i;
 const MENTION = /^<(@&|@|#|%)([0-9A-HJKMNP-TV-Z]{26})>/;
-const TIME = /^<t:(-?\d{1,12})(?::([tTdDfFR]))?>/;
+const TIME = /^<t:(-?\d{1,12})(?::([tTdDfFsSR]))?>/;
 const EMOJI = /^:([A-Za-z0-9_+-]{1,64}):/;
 
 /** Markers that wrap text, longest first */

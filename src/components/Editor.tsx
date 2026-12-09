@@ -322,6 +322,7 @@ function Content() {
         label={t("content.title")}
         hideLabel
         multiline
+        tools
         rows={6}
         value={draft.message.content}
         placeholder={t("content.placeholder")}
@@ -454,6 +455,7 @@ function EmbedEditor(props: { index: number; embed: DraftEmbed; count: number })
           <TextField
             label={t("embeds.description")}
             multiline
+            tools
             rows={5}
             value={props.embed.description}
             max={LIMITS.description}
@@ -781,7 +783,9 @@ function Options() {
         label={t("reply.link")}
         help={t("reply.help")}
         value={draft.message.replyTo}
-        type="url"
+        multiline
+        autosize
+        rows={1}
         dir="ltr"
         placeholder="https://zrzur.com/server/…/channel/…/…"
         path="replyTo"

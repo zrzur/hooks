@@ -310,6 +310,7 @@ function BlockCard(props: {
             label={t("blocks.text")}
             hideLabel
             multiline
+            tools
             autosize
             rows={3}
             value={b().text}

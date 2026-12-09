@@ -77,13 +77,14 @@
 
 html {
   -webkit-text-size-adjust: 100%;
-  scrollbar-width: thin;
-  scrollbar-color: rgb(240 241 248 / 0.18) transparent;
+  height: 100%;
+  overflow: hidden;
 }
 
 body {
   margin: 0;
-  min-height: 100dvh;
+  height: 100%;
+  overflow: hidden;
   background: var(--frame);
   color: var(--fg);
   font-family: var(--font);
@@ -91,8 +92,28 @@ body {
   line-height: 20px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* the app's shell: a frame with a bar on top, the rest fills the window */
+#root {
+  position: relative;
+  height: 100dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+/* one scroll treatment, as in the app (zrzur-controls.css): everything
+   scrolls, nothing draws scrollbar chrome; high contrast keeps it */
+@media not (forced-colors: active) {
+  * {
+    scrollbar-width: none;
+  }
+
+  *::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
 }
 
 ::selection {
@@ -239,6 +260,7 @@ img {
 }
 
 .btn.ghost,
+.btn.text,
 .zbtn.text {
   background: transparent;
   border-color: transparent;
@@ -246,6 +268,7 @@ img {
 }
 
 .btn.ghost:hover:not(:disabled),
+.btn.text:hover:not(:disabled),
 .zbtn.text:hover:not(:disabled) {
   background: var(--nav-hover);
   color: var(--fg);
@@ -324,56 +347,64 @@ img {
   opacity: 0.35;
 }
 
-/* ---------- top bar ---------- */
+/* ---------- top bar (desktop/Titlebar.tsx, FloatingSelect.tsx) ---------- */
 
 .topbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
+  flex: none;
+  position: relative;
+  z-index: 30;
   display: flex;
   align-items: center;
-  gap: 16px;
-  min-height: 56px;
-  padding: 8px 20px;
-  background: rgb(13 14 22 / 0.86);
-  backdrop-filter: blur(14px) saturate(1.2);
-  border-bottom: 1px solid var(--subtle);
+  gap: 12px;
+  height: 56px;
+  padding-inline: 20px 16px;
+  background: var(--frame);
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
+  height: 40px;
+  padding-inline: 4px 8px;
+  border-radius: var(--r);
   color: var(--fg-head);
+  text-decoration: none;
 }
 
 .brand:hover {
   text-decoration: none;
 }
 
-.brand-mark {
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
-  border-radius: var(--r);
+.brand:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
-.brand-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
 }
 
 .brand-name {
   font-size: 16px;
   font-weight: 700;
   line-height: 20px;
-  letter-spacing: 0.1px;
+  white-space: nowrap;
+}
+
+.brand-divider {
+  width: 1px;
+  height: 16px;
+  flex: none;
+  background: var(--slate-2);
 }
 
 .brand-tag {
-  font-size: 12px;
+  min-width: 0;
+  font-size: 13px;
   line-height: 16px;
   color: var(--fg-muted);
   white-space: nowrap;
@@ -385,58 +416,166 @@ img {
   margin-inline-start: auto;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
 }
 
-.lang-select {
-  position: relative;
+.topbar-divider {
+  width: 1px;
+  height: 20px;
+  margin-inline: 6px;
+  background: var(--slate-1);
+}
+
+/* quiet header buttons: icon and label, a soft wash on hover */
+.top-button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding-inline: 10px 6px;
+  gap: 8px;
+  height: 36px;
+  padding-inline: 10px 12px;
+  border: 0;
+  border-radius: var(--r-8);
+  background: transparent;
+  color: var(--fg-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+
+.top-button:hover {
+  background: var(--nav-hover);
+  color: var(--fg);
+}
+
+.top-button:active {
+  background: rgb(255 255 255 / 0.09);
+}
+
+.top-button:focus-visible,
+.lang-trigger:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* language: the app's select trigger and its floating menu */
+.lang-menu {
+  position: relative;
+}
+
+.lang-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding-inline: 10px 8px;
   border: 1px solid var(--field-border);
   border-radius: var(--r-8);
   background: var(--input);
-  color: var(--fg-2);
+  color: var(--fg);
+  font: inherit;
   font-size: 14px;
-  transition: border-color var(--fast) var(--ease);
+  cursor: pointer;
+  transition:
+    border-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
 }
 
-.lang-select:hover {
-  border-color: var(--field-border-hover);
+.lang-trigger .icon {
+  color: var(--fg-muted);
 }
 
-.lang-select:focus-within {
+.lang-trigger:hover {
+  border-color: rgb(151 155 177 / 0.45);
+}
+
+.lang-trigger.open {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
 }
 
-.lang-select .icon {
-  width: 18px;
-  height: 18px;
+.lang-trigger-caret {
+  transition: rotate var(--base) var(--ease);
 }
 
-.lang-select select {
-  appearance: none;
+.lang-trigger.open .lang-trigger-caret {
+  rotate: 180deg;
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--float-border);
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.025), rgb(255 255 255 / 0)),
+    var(--chat);
+  box-shadow: var(--popover-lift);
+  animation: menu-in var(--base) var(--ease);
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+
+.lang-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline-end: 0;
+  z-index: 40;
+  min-width: 200px;
+  max-height: min(340px, 60dvh);
+  overflow-y: auto;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
   border: 0;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--fg);
-  padding-inline-end: 4px;
+  font: inherit;
   font-size: 14px;
+  text-align: start;
   cursor: pointer;
 }
 
-.lang-select select:focus {
+.menu-item:hover {
+  background: var(--nav-hover);
+}
+
+.menu-item:focus-visible {
   outline: none;
+  box-shadow: 0 0 0 3px rgb(224 25 95 / 0.4);
 }
 
-.lang-select select option {
-  background: var(--floating);
-  color: var(--fg);
+.menu-item[aria-checked="true"] {
+  font-weight: 600;
 }
 
-/* ---------- layout (Message Studio: 1.1fr 1fr, preview sticky) ---------- */
+.menu-item-text {
+  flex: 1;
+}
+
+.menu-item-check {
+  color: var(--accent-text);
+}
+
+/* ---------- layout: two columns that scroll on their own ---------- */
 
 .tabs {
   display: none;
@@ -444,32 +583,43 @@ img {
 
 .layout {
   flex: 1;
+  min-height: 0;
   width: 100%;
-  max-width: 1440px;
+  max-width: 1480px;
   margin-inline: auto;
-  padding: 20px;
+  padding-inline: 20px;
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
+  grid-template-rows: minmax(0, 1fr) auto;
+  column-gap: 20px;
 }
 
+/* positioned, so hidden labels and inputs (.sr-only) scroll with it */
 .pane {
+  position: relative;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-/* the preview column runs the whole height, so the preview can stay in view */
+.pane-editor {
+  grid-column: 1;
+  grid-row: 1;
+  padding-top: 4px;
+}
+
 .pane-preview {
-  align-self: stretch;
+  grid-column: 2;
+  grid-row: 1 / 3;
+  padding-top: 4px;
+  padding-bottom: 20px;
 }
 
 .preview-sticky {
-  position: sticky;
-  top: 68px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: calc(100dvh - 68px - 84px);
 }
 
 .preview-head {
@@ -477,6 +627,7 @@ img {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 20px;
 }
 
 .preview-head h2 {
@@ -1410,9 +1561,7 @@ img {
 .chat-body {
   flex: 1;
   min-height: 160px;
-  overflow: auto;
   padding: 8px 0 16px;
-  scrollbar-width: thin;
 }
 
 .chat-note {
@@ -2349,21 +2498,38 @@ img {
   height: 14px;
 }
 
-/* ---------- send bar ---------- */
+/* ---------- send bar (SettingsForm.tsx SaveBar: a floating card) ---------- */
 
 .sendbar {
-  position: sticky;
-  bottom: 0;
+  grid-column: 1;
+  grid-row: 2;
   z-index: 15;
   display: flex;
   align-items: center;
+  gap: 12px;
+  margin-block: 12px 16px;
+  padding-block: 10px;
+  padding-inline: 16px 10px;
+  border: 1px solid var(--float-border);
+  border-radius: var(--r);
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.025), rgb(255 255 255 / 0)),
+    var(--chat);
+  box-shadow: var(--popover-lift);
+  transition: border-color var(--fast) var(--ease);
+}
+
+.sendbar.bad {
+  border-color: rgb(242 116 136 / 0.35);
+}
+
+.sendbar-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 12px 20px;
-  background: rgb(23 25 37 / 0.92);
-  backdrop-filter: blur(14px) saturate(1.2);
-  border-top: 1px solid var(--subtle);
-  box-shadow: 0 -12px 32px -20px rgb(0 0 0 / 0.6);
+  gap: 6px 10px;
 }
 
 .sendbar-status {
@@ -2375,57 +2541,122 @@ img {
   color: var(--fg-2);
 }
 
-.sendbar-status .icon {
-  width: 18px;
-  height: 18px;
-  color: var(--success);
+.sendbar-status.muted .icon {
+  color: var(--fg-muted);
 }
 
-.sendbar-status.bad {
+.sendbar-issues {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding-inline: 8px 10px;
+  margin-inline-start: -8px;
+  border: 0;
+  border-radius: var(--r-8);
+  background: transparent;
   color: var(--error);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.sendbar-status.bad .icon {
-  color: var(--error);
+.sendbar-issues:hover {
+  background: rgb(242 116 136 / 0.1);
 }
 
-.sendbar-ping,
-.sendbar-unsaved {
+.sendbar-issues:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sendbar-avatars {
+  display: inline-flex;
+  flex: none;
+}
+
+.sendbar-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 0 2px var(--chat);
+  background: var(--raised);
+}
+
+.sendbar-avatar + .sendbar-avatar {
+  margin-inline-start: -8px;
+}
+
+.sendbar-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sendbar-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
-  border-radius: var(--r-8);
+  min-height: 24px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--fg-2);
   font-size: 12px;
+  font-weight: 500;
   line-height: 16px;
 }
 
-.sendbar-ping {
+.chip > .icon {
+  flex: none;
+}
+
+.chip.warn {
   background: rgb(243 185 107 / 0.14);
   color: var(--warning);
-}
-
-.sendbar-ping .icon {
-  width: 14px;
-  height: 14px;
-}
-
-.sendbar-unsaved {
-  background: var(--raised);
-  color: var(--fg-2);
 }
 
 .sendbar-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-inline-start: auto;
+  flex: none;
+}
+
+.send-button {
+  min-width: 112px;
+  height: 40px;
+  padding-inline: 16px 18px;
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgb(255 255 255 / 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
 }
 
 /* ---------- footer ---------- */
 
 .footer {
-  padding: 20px 20px 28px;
+  padding: 28px 8px 24px;
   text-align: center;
   font-size: 12px;
   line-height: 18px;
@@ -2558,7 +2789,8 @@ img {
 .toasts {
   position: fixed;
   inset-inline: 0;
-  bottom: 84px;
+  /* above the send bar */
+  bottom: 112px;
   z-index: 50;
   display: flex;
   flex-direction: column;
@@ -2633,14 +2865,18 @@ img {
 
 /* ---------- narrow screens ---------- */
 
+@media (max-width: 1100px) {
+  .brand-divider,
+  .brand-tag {
+    display: none;
+  }
+}
+
 @media (max-width: 960px) {
   .tabs {
     display: flex;
-    position: sticky;
-    top: 56px;
-    z-index: 18;
-    margin: 12px 12px 0;
-    align-self: stretch;
+    flex: none;
+    margin: 0 12px 8px;
   }
 
   .tabs > button {
@@ -2649,7 +2885,18 @@ img {
 
   .layout {
     grid-template-columns: minmax(0, 1fr);
-    padding: 12px;
+    padding-inline: 12px;
+  }
+
+  .pane-editor,
+  .pane-preview {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .sendbar {
+    grid-column: 1;
+    margin-block: 8px 12px;
   }
 
   .layout[data-tab="editor"] .pane-preview,
@@ -2657,17 +2904,8 @@ img {
     display: none;
   }
 
-  .pane-preview {
-    align-self: start;
-  }
-
   .preview-head {
     display: none;
-  }
-
-  .preview-sticky {
-    position: static;
-    max-height: none;
   }
 
   .chat-body {
@@ -2677,12 +2915,29 @@ img {
 
 @media (max-width: 600px) {
   .topbar {
-    padding: 8px 12px;
+    height: 52px;
+    padding-inline: 12px 8px;
   }
 
-  .brand-tag,
   .hide-narrow {
     display: none;
+  }
+
+  .top-button {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .topbar-divider {
+    display: none;
+  }
+
+  .lang-trigger-value {
+    max-width: 72px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .grid-2,
@@ -2713,15 +2968,24 @@ img {
   }
 
   .sendbar {
-    padding: 10px 12px;
+    flex-wrap: wrap;
+    padding: 10px;
+  }
+
+  .sendbar-text {
+    flex-basis: 100%;
   }
 
   .sendbar-actions {
     width: 100%;
   }
 
-  .sendbar-actions .btn {
+  .sendbar-actions .send-button {
     flex: 1;
+  }
+
+  .toasts {
+    bottom: 156px;
   }
 
   .button-fields {
@@ -2896,4 +3160,142 @@ img {
   .template-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---------- formatting bar on top of a text area (the composer's tools) ---------- */
+
+.tools {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 1px solid var(--field-border);
+  border-bottom: 0;
+  border-radius: var(--r) var(--r) 0 0;
+  background: var(--input);
+  transition: border-color var(--fast) var(--ease);
+  /* sit right on the text area, not a field gap above it */
+  margin-bottom: -6px;
+}
+
+.tools + textarea {
+  border-start-start-radius: 0 !important;
+  border-start-end-radius: 0 !important;
+  border-top-color: var(--subtle) !important;
+}
+
+.field:focus-within .tools {
+  border-color: var(--accent);
+}
+
+.field.invalid .tools {
+  border-color: var(--error);
+}
+
+.tool {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+
+.tool:hover,
+.tool.on {
+  background: var(--nav-hover);
+  color: var(--fg);
+}
+
+.tool:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(224 25 95 / 0.4);
+}
+
+.tools-sep {
+  width: 1px;
+  height: 18px;
+  margin-inline: 4px;
+  background: var(--slate-1);
+}
+
+.tools-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline-end: 6px;
+  z-index: 25;
+  width: min(320px, calc(100vw - 48px));
+  max-height: min(420px, 60dvh);
+  overflow-y: auto;
+}
+
+.tools-pop-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+}
+
+.menu-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--float-divider, #33364d);
+}
+
+.menu-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.menu-item-hint {
+  font-size: 12px;
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+.tools-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px;
+}
+
+.tools-form-row {
+  display: flex;
+  gap: 6px;
+}
+
+.tools-form input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-8);
+  background: var(--input);
+  color: var(--fg);
+  font: inherit;
+  font-size: 14px;
+  color-scheme: dark;
+}
+
+.tools-form input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.tools-form .segmented {
+  width: 100%;
+}
+
+.tools-form .segmented > button {
+  flex: 1;
 }

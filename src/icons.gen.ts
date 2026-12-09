@@ -1396,6 +1396,179 @@ export const ICONS = {
     "class": "z-shape"
    }
   ]
+ ],
+ "shield": [
+  [
+   "path",
+   {
+    "stroke": "currentColor",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "d": "M18.709 3.495C16.817 2.554 14.5 2 12 2s-4.816.554-6.709 1.495c-.928.462-1.392.693-1.841 1.419S3 6.342 3 7.748v3.49c0 5.683 4.542 8.842 7.173 10.196.734.377 1.1.566 1.827.566s1.093-.189 1.827-.566C16.457 20.08 21 16.92 21 11.237V7.748c0-1.406 0-2.108-.45-2.834s-.913-.957-1.841-1.419",
+    "class": "z-shape"
+   }
+  ],
+  [
+   "path",
+   {
+    "stroke": "currentColor",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "d": "M9 11.5s1.408.252 2 2c0 0 1.5-3 4-4"
+   }
+  ]
+ ],
+ "question": [
+  [
+   "circle",
+   {
+    "cx": "12",
+    "cy": "12",
+    "r": "10",
+    "stroke": "currentColor",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "class": "z-shape"
+   }
+  ],
+  [
+   "path",
+   {
+    "stroke": "currentColor",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "d": "M9.5 9.5a2.5 2.5 0 1 1 3.912 2.064C12.728 12.032 12 12.672 12 13.5M12.125 16.75H12m.25 0a.25.25 0 1 1-.5 0 .25.25 0 0 1 .5 0"
+   }
+  ]
+ ],
+ "recruit": [
+  [
+   "path",
+   {
+    "stroke": "currentColor",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "d": "M3 20.5c.284-3.694 3.3-6.78 7-6.962q.469-.023 1-.038l.995.066a7.5 7.5 0 0 1 2.005.412M18 15.5v6m3-3h-6"
+   }
+  ],
+  [
+   "circle",
+   {
+    "cx": "11",
+    "cy": "6.5",
+    "r": "4",
+    "stroke": "currentColor",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "class": "z-shape"
+   }
+  ]
+ ],
+ "game": [
+  [
+   "path",
+   {
+    "stroke": "currentColor",
+    "stroke-linejoin": "round",
+    "d": "M8.5 5.5h7c2.4 0 4.1 1.4 4.8 3.7l1.3 4.4c.8 2.8-.1 4.9-2.2 4.9-1.2 0-2-.7-2.8-1.8l-.7-.9c-.4-.5-.9-.8-1.6-.8H9.7c-.7 0-1.2.3-1.6.8l-.7.9c-.8 1.1-1.6 1.8-2.8 1.8-2.1 0-3-2.1-2.2-4.9l1.3-4.4c.7-2.3 2.4-3.7 4.8-3.7Z",
+    "class": "z-shape"
+   }
+  ],
+  [
+   "path",
+   {
+    "stroke": "currentColor",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "d": "M8 8.5v4m-2-2h4"
+   }
+  ],
+  [
+   "path",
+   {
+    "stroke": "currentColor",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "stroke-width": "2",
+    "d": "M15.5 11.5h.01m1.99-2h.01"
+   }
+  ]
+ ],
+ "partners": [
+  [
+   "path",
+   {
+    "stroke": "currentColor",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "d": "M18.5 20.5c-.234-2.931-2.658-5.252-5.692-5.448L11.999 15q-.431.012-.811.03C8.18 15.172 5.73 17.597 5.5 20.5"
+   }
+  ],
+  [
+   "path",
+   {
+    "stroke": "currentColor",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "d": "M15.25 9.25a3.25 3.25 0 1 1-6.5 0 3.25 3.25 0 0 1 6.5 0",
+    "class": "z-shape"
+   }
+  ],
+  [
+   "path",
+   {
+    "stroke": "currentColor",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "d": "M5.502 8.5A3.25 3.25 0 0 1 9.5 3.752M18.496 8.5A3.25 3.25 0 0 0 14.5 3.752M22 18c-.18-2.263-2-4.5-4-5M2 18c.18-2.263 2-4.5 4-5"
+   }
+  ]
+ ],
+ "badge": [
+  [
+   "path",
+   {
+    "stroke": "currentColor",
+    "stroke-linecap": "round",
+    "d": "M8.5 18c1.813-1.954 5.167-2.046 7 0m-1.56-6c0 1.105-.871 2-1.947 2-1.075 0-1.947-.895-1.947-2s.872-2 1.947-2 1.948.895 1.948 2Z"
+   }
+  ],
+  [
+   "path",
+   {
+    "stroke": "currentColor",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "d": "M9.5 4.002c-2.644.01-4.059.102-4.975.97C3.5 5.943 3.5 7.506 3.5 10.632v4.737c0 3.126 0 4.69 1.025 5.66 1.025.972 2.675.972 5.975.972h3c3.3 0 4.95 0 5.975-.971 1.025-.972 1.025-2.535 1.025-5.66v-4.738c0-3.126 0-4.689-1.025-5.66-.916-.868-2.33-.96-4.975-.97"
+   }
+  ],
+  [
+   "path",
+   {
+    "stroke": "currentColor",
+    "d": "M9.772 3.632c.096-.415.144-.623.236-.792a1.64 1.64 0 0 1 1.083-.793C11.294 2 11.53 2 12 2s.706 0 .909.047a1.64 1.64 0 0 1 1.083.793c.092.17.14.377.236.792l.083.36c.17.735.255 1.103.127 1.386a1.03 1.03 0 0 1-.407.451C13.75 6 13.332 6 12.498 6h-.996c-.834 0-1.252 0-1.533-.17a1.03 1.03 0 0 1-.407-.452c-.128-.283-.043-.65.127-1.386z",
+    "class": "z-shape"
+   }
+  ]
+ ],
+ "rules": [
+  [
+   "path",
+   {
+    "stroke": "currentColor",
+    "stroke-linecap": "round",
+    "d": "M11 6h10M11 12h10M11 18h10"
+   }
+  ],
+  [
+   "path",
+   {
+    "stroke": "currentColor",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "d": "M3 7.393S4 8.045 4.5 9C4.5 9 6 5.25 8 4M3 18.393S4 19.045 4.5 20c0 0 1.5-3.75 3.5-5"
+   }
+  ]
  ]
 } as const satisfies Record<string, readonly IconPart[]>;
 

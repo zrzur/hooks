@@ -2,7 +2,7 @@
 // person sees what to fix next to the field. The server checks again.
 
 import { attachmentName, isUlid, isWebAddress, parseChannelLink, parseMessageLink, storedFileId } from "./links.ts";
-import { forumTagIds } from "./payload.ts";
+import { forumTagIds, replyParts } from "./payload.ts";
 import {
   LIMITS,
   blockTextCount,
@@ -48,7 +48,8 @@ export type IssueKey =
   | "bad-tag"
   | "too-many-tags"
   | "tags-need-thread"
-  | "edit-old-pictures";
+  | "edit-old-pictures"
+  | "too-many-replies";
 
 export interface Issue {
   key: IssueKey;
@@ -210,7 +211,9 @@ export function checkMessage(message: DraftMessage, fileNames: readonly string[]
   message.reactions.forEach((r, i) => {
     if (!isReaction(r)) issues.push({ key: "bad-reaction", path: `reactions.${i}` });
   });
-  if (message.replyTo.trim() && !parseMessageLink(message.replyTo)) issues.push({ key: "bad-reply", path: "replyTo" });
+  const replies = replyParts(message);
+  if (replies.some((x) => !parseMessageLink(x))) issues.push({ key: "bad-reply", path: "replyTo" });
+  else if (replies.length > LIMITS.replies) issues.push({ key: "too-many-replies", path: "replyTo", max: LIMITS.replies });
 
   if (fileNames.length > LIMITS.files) issues.push({ key: "too-many-files", path: "files", max: LIMITS.files });
 

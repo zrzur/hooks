@@ -119,7 +119,7 @@ export function messageFrom(raw: unknown): DraftMessage {
     .map((r) => str(r, LIMITS.emoji).trim())
     .filter(Boolean);
   message.restrictReactions = bool(m.restrictReactions ?? interactions?.restrict_reactions) && message.reactions.length > 0;
-  message.replyTo = str(m.replyTo, 200);
+  message.replyTo = str(m.replyTo, 1200);
   message.replyMention = bool(m.replyMention);
   return message;
 }
@@ -146,7 +146,9 @@ export function exportFile(draft: Draft): string {
 export type ImportError = "too-big" | "not-json" | "not-a-design";
 
 /** Read a file: one of ours, or a plain webhook body (`{ "content": ..., "embeds": [...] }`) */
-export function importFile(text: string, name: string): { ok: true; draft: Draft } | { ok: false; error: ImportError } {
+export type ImportResult = { ok: true; draft: Draft } | { ok: false; error: ImportError };
+
+export function importFile(text: string, name: string): ImportResult {
   if (text.length > MAX_FILE_BYTES) return { ok: false, error: "too-big" };
   let data: unknown;
   try {
