@@ -1,0 +1,17 @@
+Zrzur Hooks
+Copyright (C) 2026 Zrzur contributors
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU Affero General Public License as published by the Free Software Foundation, version 3.
+See LICENSE.
+
+Written for Zrzur; it contains no code from Stoat or Revolt. It follows the Zrzur web app's
+look and the Zrzur webhook API, both of which are their own projects.
+
+Third-party parts included in the built site:
+- Solid (solid-js), MIT License, Copyright (c) 2016-2025 Ryan Carniato
+- IBM Plex Sans and IBM Plex Sans Arabic, SIL Open Font License 1.1, Copyright IBM Corp.,
+  packaged by Fontsource (@fontsource-variable/ibm-plex-sans, @fontsource/ibm-plex-sans-arabic)
+
+The Zrzur name, the word mark زرزور and the Zrzur logo are trademarks of the Zrzur project and
+are not licensed under the AGPL. A fork must use its own name and logo.
