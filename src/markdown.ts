@@ -232,14 +232,23 @@ export function parseBlocks(src: string, depth = 0): Block[] {
       endPara();
       const ordered = !BULLET.test(line);
       const start = ordered ? Number(NUMBER.exec(line)![1]) : 1;
-      const items: Inline[][] = [];
+      const texts: string[] = [];
       while (i < lines.length) {
-        const m = ordered ? NUMBER.exec(lines[i]!) : BULLET.exec(lines[i]!);
-        if (!m) break;
-        items.push(parseInline(ordered ? m[2]! : m[1]!));
+        const next = lines[i]!;
+        const m = ordered ? NUMBER.exec(next) : BULLET.exec(next);
+        if (m) {
+          texts.push(ordered ? m[2]! : m[1]!);
+          i += 1;
+          continue;
+        }
+        // as in the app (Markdown's lazy continuation): a plain line right
+        // under an item belongs to that item, up to an empty line; "-# " has
+        // no effect there
+        if (!next.trim() || BULLET.test(next) || NUMBER.test(next) || HEADING.test(next) || next.startsWith(">") || FENCE.test(next)) break;
+        texts[texts.length - 1] += ` ${next.replace(/^-#\s+/, "").trim()}`;
         i += 1;
       }
-      blocks.push({ t: "list", ordered, start, items });
+      blocks.push({ t: "list", ordered, start, items: texts.map((x) => parseInline(x)) });
       continue;
     }
     if (!line.trim()) {

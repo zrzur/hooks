@@ -549,3 +549,16 @@ test("templates put their times on the next such weekday, never in the past", ()
   assert.equal(new Date(next(3, 22, wed) * 1000).getDate(), 9);
   assert.equal(new Date(next(3, 20, wed) * 1000).getDate(), 16);
 });
+
+test("a plain line right under a list item joins it, as the app draws it", () => {
+  const blocks = parseBlocks("- one\n- two\ncontinued\n-# not small here\n\nafter");
+  assert.equal(blocks.length, 2);
+  const list = blocks[0] as { t: string; items: Array<Array<{ v?: string }>> };
+  assert.equal(list.t, "list");
+  assert.equal(list.items.length, 2);
+  assert.equal(list.items[1]!.map((x) => x.v ?? "").join(""), "two continued not small here");
+  assert.equal(blocks[1]!.t, "p");
+  // a heading or a quote still ends the list
+  assert.equal(parseBlocks("- one\n## Title").length, 2);
+  assert.equal(parseBlocks("- one\n> quote").length, 2);
+});

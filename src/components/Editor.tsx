@@ -31,8 +31,10 @@ import { IconButton, Section, TextField, Toggle, issueAt } from "./Fields.tsx";
 import { Icon } from "./Icons.tsx";
 import { toast } from "./Toasts.tsx";
 
-export function errorText(error: unknown): string {
+export function errorText(error: unknown, context: { thread?: boolean } = {}): string {
   if (!(error instanceof ApiError)) return t("error.Network");
+  // a post into a thread the server cannot find says only "NotFound"
+  if (context.thread && error.kind === "NotFound") return t("error.NotFoundThread");
   const known: Record<string, Key> = {
     Network: "error.Network",
     Timeout: "error.Timeout",

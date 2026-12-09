@@ -274,6 +274,7 @@ export const zhHans: Dict = {
   "time.weekday": "{day} {time}",
   "time.lastWeekday": "上{day} {time}",
   "tabs.edit": "编辑",
+  "error.NotFoundThread": "找不到该子区。请确认它位于此 Webhook 的频道中。",
   "send.empty": "写一条消息，或从模板开始",
   "share.copy": "复制分享链接",
   "share.copied": "链接已复制。设计内容就在链接本身中，不会存储在任何服务器上。",

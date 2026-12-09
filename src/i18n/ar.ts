@@ -274,6 +274,7 @@ export const ar: Dict = {
   "time.weekday": "{day} الساعة {time}",
   "time.lastWeekday": "{day} الماضي الساعة {time}",
   "tabs.edit": "تحرير",
+  "error.NotFoundThread": "لم يُعثر على هذا الموضوع. تأكد أنه في قناة هذا الويب هوك.",
   "send.empty": "اكتب رسالة، أو ابدأ من قالب جاهز",
   "share.copy": "نسخ رابط المشاركة",
   "share.copied": "نُسخ الرابط. التصميم موجود داخل الرابط نفسه، ولا يُخزَّن شيء على أي خادم.",

@@ -274,6 +274,7 @@ export const fr: Dict = {
   "time.weekday": "{day} à {time}",
   "time.lastWeekday": "{day} dernier à {time}",
   "tabs.edit": "Modifier",
+  "error.NotFoundThread": "Ce fil est introuvable. Vérifiez qu’il se trouve dans le salon de ce webhook.",
   "send.empty": "Écrivez un message ou partez d’un modèle",
   "share.copy": "Copier le lien de partage",
   "share.copied": "Lien copié. Le design est dans le lien lui-même ; rien n’est stocké sur un serveur.",

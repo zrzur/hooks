@@ -273,6 +273,7 @@ export const en = {
   "time.weekday": "{day} at {time}",
   "time.lastWeekday": "Last {day} at {time}",
   "tabs.edit": "Edit",
+  "error.NotFoundThread": "That thread was not found. Check that it is in this webhook's channel.",
   "send.empty": "Write a message, or start from a template",
   "share.copy": "Copy share link",
   "share.copied": "Link copied. The design is inside the link itself; nothing is stored on a server.",

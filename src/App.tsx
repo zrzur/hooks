@@ -349,7 +349,7 @@ function SendBar() {
           }
           toast(t("send.sent", { name: nameOf(target.key) }), "ok");
         } catch (error) {
-          toast(t("send.failed", { name: nameOf(target.key), reason: errorText(error) }), "error");
+          toast(t("send.failed", { name: nameOf(target.key), reason: errorText(error, { thread: !!thread }) }), "error");
         }
       }
     } finally {

@@ -274,6 +274,7 @@ export const es: Dict = {
   "time.weekday": "{day} a las {time}",
   "time.lastWeekday": "El {day} pasado a las {time}",
   "tabs.edit": "Editar",
+  "error.NotFoundThread": "No se encontró ese hilo. Comprueba que está en el canal de este webhook.",
   "send.empty": "Escribe un mensaje o empieza con una plantilla",
   "share.copy": "Copiar enlace para compartir",
   "share.copied": "Enlace copiado. El diseño va dentro del propio enlace; no se guarda nada en ningún servidor.",

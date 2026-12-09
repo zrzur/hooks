@@ -274,6 +274,7 @@ export const de: Dict = {
   "time.weekday": "{day} um {time}",
   "time.lastWeekday": "Letzten {day} um {time}",
   "tabs.edit": "Bearbeiten",
+  "error.NotFoundThread": "Dieser Thread wurde nicht gefunden. Prüfe, ob er im Kanal dieses Webhooks liegt.",
   "send.empty": "Schreib eine Nachricht oder starte mit einer Vorlage",
   "share.copy": "Teilen-Link kopieren",
   "share.copied": "Link kopiert. Der Entwurf steckt im Link selbst; auf keinem Server wird etwas gespeichert.",
