@@ -2,13 +2,21 @@ import { Show, createMemo, createRoot, createUniqueId, type JSX } from "solid-js
 
 import { t, type Key } from "../i18n/index.ts";
 import { charCount } from "../model.ts";
-import { draft, files } from "../state.ts";
+import { draft, editing, files } from "../state.ts";
+import { editKeepsOldPictures } from "../payload.ts";
 import { checkMessage, type Issue, type IssueKey } from "../validate.ts";
 import { Icon, type IconName } from "./Icons.tsx";
 
 /** Everything to fix in the open design, kept up to date */
 export const issues = createRoot(() =>
-  createMemo(() => checkMessage(draft.message, files.map((f) => f.name))),
+  createMemo(() => {
+    const edit = editing();
+    const found = checkMessage(draft.message, files.map((f) => f.name), !!edit);
+    if (edit && editKeepsOldPictures(draft.message, edit.embedsAsLoaded)) {
+      found.push({ key: "edit-old-pictures", path: "embeds" });
+    }
+    return found;
+  }),
 );
 
 const ISSUE_TEXT: Record<IssueKey, Key> = {
@@ -35,6 +43,15 @@ const ISSUE_TEXT: Record<IssueKey, Key> = {
   "too-many-reactions": "issue.tooManyReactions",
   "bad-reaction": "issue.badReaction",
   "bad-reply": "issue.badReply",
+  "needs-file": "issue.needsFile",
+  "old-file": "issue.oldFile",
+  "new-file-in-edit": "issue.newFileInEdit",
+  "bad-thread": "issue.badThread",
+  "thread-both": "issue.threadBoth",
+  "bad-tag": "issue.badTag",
+  "too-many-tags": "issue.tooManyTags",
+  "tags-need-thread": "issue.tagsNeedThread",
+  "edit-old-pictures": "issue.editOldPictures",
 };
 
 export function issueText(issue: Issue): string {

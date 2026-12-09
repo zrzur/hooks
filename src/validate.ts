@@ -1,7 +1,8 @@
 // Checks a message against the server's rules before it is sent, so a
 // person sees what to fix next to the field. The server checks again.
 
-import { attachmentName, isWebAddress, parseMessageLink } from "./links.ts";
+import { attachmentName, isUlid, isWebAddress, parseChannelLink, parseMessageLink, storedFileId } from "./links.ts";
+import { forumTagIds } from "./payload.ts";
 import {
   LIMITS,
   blockTextCount,
@@ -38,7 +39,16 @@ export type IssueKey =
   | "needs-picture"
   | "too-many-reactions"
   | "bad-reaction"
-  | "bad-reply";
+  | "bad-reply"
+  | "needs-file"
+  | "old-file"
+  | "new-file-in-edit"
+  | "bad-thread"
+  | "thread-both"
+  | "bad-tag"
+  | "too-many-tags"
+  | "tags-need-thread"
+  | "edit-old-pictures";
 
 export interface Issue {
   key: IssueKey;
@@ -50,7 +60,11 @@ export interface Issue {
 
 const COLOUR = /^#[0-9A-Fa-f]{6}$/;
 
-export function checkMessage(message: DraftMessage, fileNames: readonly string[] = []): Issue[] {
+/**
+ * `editing`: the message is an edit of a sent one, which keeps its own files
+ * (`file:<id>`) and cannot take new ones
+ */
+export function checkMessage(message: DraftMessage, fileNames: readonly string[] = [], editing = false): Issue[] {
   const issues: Issue[] = [];
   const long = (path: string, text: string, max: number) => {
     if (charCount(text) > max) issues.push({ key: "too-long", path, max });
@@ -60,14 +74,22 @@ export function checkMessage(message: DraftMessage, fileNames: readonly string[]
     long(path, text, max);
     if (!isWebAddress(text)) issues.push({ key: "bad-address", path });
   };
-  const picture = (path: string, text: string) => {
-    if (!text) return;
-    const name = attachmentName(text);
-    if (name !== undefined) {
-      if (!fileNames.includes(name)) issues.push({ key: "missing-file", path });
-      return;
+  /** A file reference; true when `text` is one (checked), false for an address */
+  const fileRef = (path: string, text: string): boolean => {
+    if (storedFileId(text)) {
+      if (!editing) issues.push({ key: "old-file", path });
+      return true;
     }
-    long(path, text, LIMITS.imageUrl);
+    const name = attachmentName(text);
+    if (name === undefined) return false;
+    if (editing) issues.push({ key: "new-file-in-edit", path });
+    else if (!fileNames.includes(name)) issues.push({ key: "missing-file", path });
+    return true;
+  };
+  const picture = (path: string, text: string, max: number = LIMITS.imageUrl) => {
+    if (!text) return;
+    if (fileRef(path, text)) return;
+    long(path, text, max);
     if (!isWebAddress(text)) issues.push({ key: "bad-picture", path });
   };
 
@@ -75,6 +97,16 @@ export function checkMessage(message: DraftMessage, fileNames: readonly string[]
   long("username", message.username, LIMITS.username);
   address("avatarUrl", message.avatarUrl, LIMITS.avatarUrl);
   long("threadName", message.threadName, LIMITS.threadName);
+  if (message.threadLink.trim()) {
+    if (!parseChannelLink(message.threadLink)) issues.push({ key: "bad-thread", path: "threadLink" });
+    if (message.threadName.trim()) issues.push({ key: "thread-both", path: "threadLink" });
+  }
+  const tags = forumTagIds(message);
+  if (tags.length) {
+    if (!message.threadName.trim() || message.threadLink.trim()) issues.push({ key: "tags-need-thread", path: "forumTags" });
+    else if (tags.length > LIMITS.forumTags) issues.push({ key: "too-many-tags", path: "forumTags", max: LIMITS.forumTags });
+    else if (!tags.every(isUlid)) issues.push({ key: "bad-tag", path: "forumTags" });
+  }
 
   if (message.embeds.length > LIMITS.embeds) {
     issues.push({ key: "too-many-embeds", path: "embeds", max: LIMITS.embeds });
@@ -119,7 +151,7 @@ export function checkMessage(message: DraftMessage, fileNames: readonly string[]
   };
   const media = (at: string, m: DraftMedia) => {
     if (!m.url.trim()) issues.push({ key: "needs-picture", path: `${at}.url` });
-    else address(`${at}.url`, m.url, LIMITS.buttonUrl);
+    else picture(`${at}.url`, m.url.trim(), LIMITS.buttonUrl);
     long(`${at}.description`, m.description, LIMITS.mediaDescription);
   };
   const blocks = (list: readonly DraftBlock[], base: string) => {
@@ -152,6 +184,12 @@ export function checkMessage(message: DraftMessage, fileNames: readonly string[]
           if (b.children.length === 0) issues.push({ key: "empty-block", path: `${at}.children` });
           blocks(b.children, `${at}.children`);
           break;
+        case "file": {
+          const ref = b.picture.url.trim();
+          if (!ref || (!attachmentName(ref) && !storedFileId(ref))) issues.push({ key: "needs-file", path: `${at}.picture.url` });
+          else fileRef(`${at}.picture.url`, ref);
+          break;
+        }
         case "separator":
           break;
       }
@@ -191,5 +229,6 @@ const WEBHOOK_LINK = /\/webhooks\/[0-9A-HJKMNP-TV-Z]{26}\/[A-Za-z0-9_-]{16,}/i;
 export function isReaction(value: string): boolean {
   const v = value.trim();
   if (/^:?[0-9A-HJKMNP-TV-Z]{26}:?$/i.test(v)) return true;
+  if (/^[0-9#*]️?⃣$/u.test(v)) return true; // keycaps (digits, # and *)
   return v.length > 0 && v.length <= LIMITS.emoji && !/\s/.test(v) && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(v);
 }

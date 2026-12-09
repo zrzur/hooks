@@ -1,7 +1,9 @@
 import { For, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { unwrap } from "solid-js/store";
 
-import { deleteMessage, editMessage, sendMessage } from "./api.ts";
+import { deleteMessage, editMessage, sendMessage, uploadFile } from "./api.ts";
+import { blocksUseNewFiles } from "./blocks.ts";
+import { TEMPLATES, hasExampleLinks, type Template } from "./templates.ts";
 import { Editor, errorText } from "./components/Editor.tsx";
 import { issueText, issues } from "./components/Fields.tsx";
 import { Icon, ZrzurMark } from "./components/Icons.tsx";
@@ -10,7 +12,7 @@ import { Toasts, toast } from "./components/Toasts.tsx";
 import { exportFile, importFile, MAX_FILE_BYTES } from "./files.ts";
 import { LANGUAGES, dir, lang, locale, setLang, t, type Lang } from "./i18n/index.ts";
 import { LIMITS, newDraft, type Draft } from "./model.ts";
-import { editBody, sendBody } from "./payload.ts";
+import { editBody, sendBody, threadOf } from "./payload.ts";
 import {
   clearFiles,
   deleteDraft,
@@ -33,7 +35,7 @@ import {
 
 const SOURCE_URL = "https://github.com/zrzur/hooks";
 
-function Header(props: { onDrafts: () => void }) {
+function Header(props: { onDrafts: () => void; onTemplates: () => void }) {
   return (
     <header class="topbar">
       <a class="brand" href="https://zrzur.com" rel="noopener noreferrer">
@@ -44,6 +46,10 @@ function Header(props: { onDrafts: () => void }) {
         </span>
       </a>
       <div class="topbar-actions">
+        <button type="button" class="btn ghost" onClick={() => props.onTemplates()}>
+          <Icon name="templates" />
+          <span class="hide-narrow">{t("templates.title")}</span>
+        </button>
         <button type="button" class="btn ghost" onClick={() => props.onDrafts()}>
           <Icon name="folder" />
           <span class="hide-narrow">{t("drafts.title")}</span>
@@ -60,6 +66,61 @@ function Header(props: { onDrafts: () => void }) {
   );
 }
 
+
+/** Ready-made designs, in the open language */
+function TemplatesDialog(props: { open: boolean; onClose: () => void }) {
+  let dialog: HTMLDialogElement | undefined;
+  createEffect(() => {
+    if (!dialog) return;
+    if (props.open && !dialog.open) dialog.showModal();
+    if (!props.open && dialog.open) dialog.close();
+  });
+  const use = (template: Template) => {
+    if (!mayLeave()) return;
+    setEditing(undefined);
+    clearFiles();
+    // a new, unsaved design: saving it is the person's choice
+    openDraft({ ...newDraft(template.name[lang()]), message: template.build(lang()) }, false);
+    toast(t("templates.opened", { name: template.name[lang()] }), "ok");
+    props.onClose();
+  };
+  return (
+    <dialog
+      ref={dialog}
+      class="dialog dialog-wide"
+      aria-labelledby="templates-title"
+      onClose={() => props.onClose()}
+      onClick={(e) => e.target === dialog && props.onClose()}
+    >
+      <div class="dialog-head">
+        <h2 id="templates-title">{t("templates.title")}</h2>
+        <button type="button" class="icon-button" aria-label={t("common.close")} onClick={() => props.onClose()}>
+          <Icon name="x" />
+        </button>
+      </div>
+      <div class="dialog-body">
+        <p class="box-help">{t("templates.help")}</p>
+        <ul class="template-grid">
+          <For each={TEMPLATES}>
+            {(template) => (
+              <li>
+                <button type="button" class="template-card" onClick={() => use(template)}>
+                  <span class="template-icon">
+                    <Icon name={template.icon} />
+                  </span>
+                  <span class="template-text">
+                    <span class="template-name">{template.name[lang()]}</span>
+                    <span class="template-about">{template.about[lang()]}</span>
+                  </span>
+                </button>
+              </li>
+            )}
+          </For>
+        </ul>
+      </div>
+    </dialog>
+  );
+}
 
 function DraftsDialog(props: { open: boolean; onClose: () => void }) {
   let dialog: HTMLDialogElement | undefined;
@@ -250,23 +311,30 @@ function SendBar() {
           return;
         }
         try {
-          await editMessage(target.ref, edit.messageId, editBody(unwrap(draft.message)));
+          await editMessage(target.ref, edit.messageId, editBody(unwrap(draft.message), edit.embedsAsLoaded));
           toast(t("send.sentEdit"), "ok");
         } catch (error) {
           toast(t("send.failed", { name: nameOf(target.key), reason: errorText(error) }), "error");
         }
         return;
       }
+      const message = unwrap(draft.message);
       const names = files.map((f) => f.name);
-      const body = sendBody(unwrap(draft.message), names);
+      const list = files.map((f) => ({ name: f.name, file: f.file }));
+      const thread = threadOf(message);
+      // blocks refer to files by id, so those go to the file server first,
+      // for each webhook on its own (a file belongs to who uploaded it)
+      const uploadFirst = list.length > 0 && blocksUseNewFiles(message.blocks);
       // one webhook after the other: a slow or refused one does not hold the rest
       for (const target of ready()) {
         try {
-          await sendMessage(
-            target.ref,
-            body,
-            files.map((f) => ({ name: f.name, file: f.file })),
-          );
+          if (uploadFirst) {
+            const uploaded = new Map<string, string>();
+            for (const f of list) uploaded.set(f.name, await uploadFile(target.ref, f));
+            await sendMessage(target.ref, sendBody(message, [], uploaded), [], thread);
+          } else {
+            await sendMessage(target.ref, sendBody(message, names), list, thread);
+          }
           toast(t("send.sent", { name: nameOf(target.key) }), "ok");
         } catch (error) {
           toast(t("send.failed", { name: nameOf(target.key), reason: errorText(error) }), "error");
@@ -300,10 +368,16 @@ function SendBar() {
         <Icon name={issues().length ? "alert" : "check"} />
         <span>{status()}</span>
       </span>
-      <Show when={draft.message.pingEveryone && !editing()}>
+      <Show when={draft.message.notify === "everyone" && /@(everyone|online)/.test(draft.message.content) && !editing()}>
         <span class="sendbar-ping">
           <Icon name="bell" />
           {t("send.pingsEveryone")}
+        </span>
+      </Show>
+      <Show when={hasExampleLinks(draft.message)}>
+        <span class="sendbar-ping">
+          <Icon name="link" />
+          {t("templates.exampleLinks")}
         </span>
       </Show>
       <Show when={isDirty()}>
@@ -327,6 +401,7 @@ function SendBar() {
 
 export function App() {
   const [draftsOpen, setDraftsOpen] = createSignal(false);
+  const [templatesOpen, setTemplatesOpen] = createSignal(false);
   const [tab, setTab] = createSignal<"editor" | "preview">("editor");
 
   createEffect(() => {
@@ -349,7 +424,7 @@ export function App() {
       <a class="skip" href="#main">
         {t("app.skip")}
       </a>
-      <Header onDrafts={() => setDraftsOpen(true)} />
+      <Header onDrafts={() => setDraftsOpen(true)} onTemplates={() => setTemplatesOpen(true)} />
       <div class="tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab() === "editor"} onClick={() => setTab("editor")}>
           {t("tabs.editor")}
@@ -396,6 +471,7 @@ export function App() {
         </p>
       </footer>
       <DraftsDialog open={draftsOpen()} onClose={() => setDraftsOpen(false)} />
+      <TemplatesDialog open={templatesOpen()} onClose={() => setTemplatesOpen(false)} />
       <Toasts />
     </>
   );

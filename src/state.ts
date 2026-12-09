@@ -186,7 +186,12 @@ export function clearFiles() {
 // --- editing a sent message ------------------------------------------------
 
 /** The message being edited in place, or undefined when composing a new one */
-export const [editing, setEditing] = createSignal<{ targetKey: string; messageId: string }>();
+export const [editing, setEditing] = createSignal<{
+  targetKey: string;
+  messageId: string;
+  /** The message's embeds as loaded (wire form): left alone when unchanged */
+  embedsAsLoaded: string;
+}>();
 
 // --- pictures in the preview -------------------------------------------------
 

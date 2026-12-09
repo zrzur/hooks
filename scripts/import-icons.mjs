@@ -26,10 +26,12 @@ const WANTED = {
   code: "code", quote: "quotes", list: "list-bullets", heading: "text-t", grip: "dots-six-vertical",
   more: "dots-three", sparkle: "sparkle", megaphone: "megaphone", robot: "robot", search: "magnifying-glass",
   card: "square", text: "text-aa", note: "note-pencil", gear: "gear-six", translate: "translate", minus: "minus", users: "users", "plus-circle": "plus-circle",
+  calendar: "calendar", gift: "gift", wrench: "wrench", templates: "squares-four", "hand-wave": "hand-waving", confetti: "confetti", poll: "poll", live: "video-camera",
 };
 
 const table = {};
-for (const m of source.matchAll(/^\s+"?([a-z0-9-]+)"?:\s*\n?\s*'([^']*)'/gm)) table[m[1]] = m[2];
+// one drawing per name, in 'single' or "double" quotes, on the same line or the next
+for (const m of source.matchAll(/^\s+"?([a-z0-9-]+)"?:\s*\n?\s*(?:'([^']*)'|"([^"]*)")/gm)) table[m[1]] = m[2] ?? m[3];
 
 const out = {};
 for (const [ours, theirs] of Object.entries(WANTED)) {

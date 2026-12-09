@@ -29,8 +29,16 @@ const SECOND = {
   name: "Test rules",
   channel_id: "01JTESTCHANNE1BBBBBBBBBBBB",
 };
+const bits = (...n) => n.reduce((a, b) => a + 2 ** b, 0);
+// the first may do everything but ping @everyone; the second only sends text and embeds
+WEBHOOK.permissions = bits(22, 26, 27, 28, 29, 38, 44, 45);
+SECOND.permissions = bits(22, 26);
 const HOOKS = [WEBHOOK, SECOND];
+/** a thread of the first webhook's channel */
+const THREAD = "01JTESTTHREAD0000000000000";
 const messages = new Map();
+/** files uploaded for a webhook: id -> { hook, filename, used } */
+const uploads = new Map();
 export const log = [];
 
 const ulid = () => {
@@ -76,7 +84,9 @@ function check(body, fileCount, editing = false) {
   // blocks, as backend crates/core/models/src/v0/components.rs checks them
   const budget = { parts: 0, text: 0 };
   const link = (b) => b?.type === "Button" && b.style === "Link" && web(b.url) && len(b.url) <= 512 && (b.label || b.emoji);
-  const media = (m) => m && web(m.url) && len(m.description) <= 1024;
+  const listed = (body.attachments ?? []).filter((x) => typeof x === "string");
+  const attached = (id) => typeof id === "string" && listed.includes(id);
+  const media = (m) => m && (m.url !== undefined ? web(m.url) && m.attachment === undefined : attached(m.attachment)) && len(m.description) <= 1024;
   const block = (c, nested) => {
     budget.parts += 1;
     switch (c.type) {
@@ -101,6 +111,9 @@ function check(body, fileCount, editing = false) {
         return undefined;
       case "Gallery":
         if (!(c.items ?? []).length || c.items.length > 10 || !c.items.every(media)) return "gallery";
+        return undefined;
+      case "File":
+        if (!attached(c.attachment)) return "a block refers to a file that is not attached to this message";
         return undefined;
       case "Separator":
         if (c.spacing !== undefined && c.spacing !== "Small" && c.spacing !== "Large") return "spacing";
@@ -127,7 +140,7 @@ function check(body, fileCount, editing = false) {
   const reactions = body.interactions?.reactions ?? [];
   if (reactions.length > 20) return fail("FailedValidation", { error: "at most 20 reactions" });
   for (const r of reactions) {
-    if (typeof r !== "string" || !(/^[0-9A-HJKMNP-TV-Z]{26}$/.test(r) || /^\p{Extended_Pictographic}|^\p{Regional_Indicator}/u.test(r))) {
+    if (typeof r !== "string" || !(/^[0-9A-HJKMNP-TV-Z]{26}$/.test(r) || /^\p{Extended_Pictographic}|^\p{Regional_Indicator}|^[0-9#*]\u{FE0F}?\u{20E3}$/u.test(r))) {
       return fail("InvalidOperation");
     }
   }
@@ -135,7 +148,14 @@ function check(body, fileCount, editing = false) {
   for (const r of body.replies ?? []) {
     if (!/^[0-9A-HJKMNP-TV-Z]{26}$/.test(r.id)) return fail("FailedValidation", { error: "reply" });
   }
-  if (fileCount > 5) return fail("TooManyAttachments", { max: 5 });
+  const tags = body.applied_tags ?? [];
+  if (tags.length > 5 || !tags.every((x) => /^[0-9A-HJKMNP-TV-Z]{26}$/.test(x))) return fail("FailedValidation", { error: "applied_tags" });
+  if (tags.length && !body.thread_name) return fail("FailedValidation", { error: "applied_tags need thread_name" });
+  const am = body.allowed_mentions;
+  if (am && (!Array.isArray(am.parse) || !am.parse.every((x) => ["everyone", "roles", "users"].includes(x)))) {
+    return fail("FailedValidation", { error: "allowed_mentions" });
+  }
+  if (fileCount + listed.length > 5) return fail("TooManyAttachments", { max: 5 });
   if (!editing && !body.content && !embeds.length && !(body.components ?? []).length && !fileCount) {
     return fail("EmptyMessage");
   }
@@ -168,12 +188,23 @@ function stored(hook, body, files, id = ulid()) {
       timestamp: e.timestamp,
       image_url: e.image?.url?.startsWith("attachment://") ? undefined : e.image?.url,
       thumbnail_url: e.thumbnail?.url?.startsWith("attachment://") ? undefined : e.thumbnail?.url,
-      media: e.image?.url?.startsWith("attachment://") ? { filename: e.image.url.slice(13) } : undefined,
+      media:
+        typeof e.image === "string"
+          ? { _id: e.image, tag: "attachments", filename: uploads.get(e.image)?.filename }
+          : e.image?.url?.startsWith("attachment://")
+            ? { filename: e.image.url.slice(13) }
+            : undefined,
+      thumbnail: typeof e.thumbnail === "string" ? { _id: e.thumbnail, tag: "attachments" } : undefined,
     })),
     components: body.components,
-    attachments: files.map((f) => ({ filename: f })),
+    attachments: [
+      ...files.map((f) => ({ filename: f })),
+      ...(body.attachments ?? []).filter((x) => typeof x === "string").map((id) => ({ _id: id, tag: "attachments", filename: uploads.get(id)?.filename })),
+    ],
     flags: body.flags,
     thread_name: body.thread_name,
+    applied_tags: body.applied_tags,
+    thread_id: body.thread_id,
     allowed_mentions: body.allowed_mentions,
   };
 }
@@ -215,7 +246,7 @@ function cors(req, res) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, x-webhook-token");
     res.setHeader("Access-Control-Max-Age", "600");
   }
 }
@@ -238,6 +269,30 @@ const api = createServer(async (req, res) => {
   if (req.method === "OPTIONS") return send(204);
   if (url.pathname === "/__log") return send(200, log);
 
+  // the file server (autumn): a webhook's own uploads, its token in a header
+  const up = /^\/autumn\/webhooks\/([^/]+)\/attachments$/.exec(url.pathname);
+  if (up && req.method === "POST") {
+    const hook = HOOKS.find((h) => h.id === up[1]);
+    if (!hook || req.headers["x-webhook-token"] !== hook.token) return send(401, { type: "NotAuthenticated" });
+    const raw = await readBody(req);
+    const { files } = multipart(raw, req.headers["content-type"] ?? "");
+    if (files.length !== 1) return send(400, { type: "FailedValidation", error: "one file" });
+    const id = ulid();
+    uploads.set(id, { hook: hook.id, filename: files[0], used: false });
+    console.log(`[files] ${hook.id.slice(-4)} uploaded ${files[0]} as ${id}`);
+    return send(200, { id });
+  }
+  /** claim uploaded files once, for this webhook, as the server does */
+  const claim = (hook, ids) => {
+    for (const id of ids) {
+      const f = uploads.get(id);
+      if (!f || f.used || f.hook !== hook.id) return false;
+    }
+    for (const id of ids) uploads.get(id).used = true;
+    return true;
+  };
+  const embedIds = (body) => (body.embeds ?? []).flatMap((e) => [e.image, e.thumbnail]).filter((x) => typeof x === "string");
+
   const m = /^\/webhooks\/([^/]+)\/([^/]+)(?:\/messages\/([^/]+))?$/.exec(url.pathname);
   if (!m) return send(404, { type: "NotFound" });
   const hook = HOOKS.find((h) => h.id === m[1]);
@@ -246,7 +301,7 @@ const api = createServer(async (req, res) => {
 
   try {
     if (!messageId && req.method === "GET") {
-      return send(200, { id: hook.id, name: hook.name, avatar: null, channel_id: hook.channel_id, permissions: 0 });
+      return send(200, { id: hook.id, name: hook.name, avatar: null, channel_id: hook.channel_id, permissions: hook.permissions });
     }
     if (!messageId && req.method === "POST") {
       const raw = await readBody(req);
@@ -254,6 +309,16 @@ const api = createServer(async (req, res) => {
       const { body, files } = type.startsWith("multipart/") ? multipart(raw, type) : { body: JSON.parse(raw.toString("utf8") || "{}"), files: [] };
       const problem = check(body, files.length);
       if (problem) return send(problem.status, problem.body);
+      const thread = url.searchParams.get("thread_id");
+      if (thread && (hook !== WEBHOOK || thread !== THREAD)) return send(404, { type: "UnknownChannel" });
+      if (thread) body.thread_id = thread;
+      const has = (n) => (hook.permissions & 2 ** n) !== 0 || Math.floor(hook.permissions / 2 ** n) % 2 === 1;
+      if ((body.username || body.avatar_url || body.masquerade) && !has(28)) return send(403, { type: "MissingPermission", permission: "Masquerade" });
+      if ((body.embeds ?? []).length && !has(26)) return send(403, { type: "MissingPermission", permission: "SendEmbeds" });
+      if (body.interactions?.reactions?.length && !has(29)) return send(403, { type: "MissingPermission", permission: "React" });
+      const ids = [...(body.attachments ?? []).filter((x) => typeof x === "string"), ...embedIds(body)];
+      if ((files.length || ids.length) && !has(27)) return send(403, { type: "MissingPermission", permission: "UploadFiles" });
+      if (!claim(hook, ids)) return send(404, { type: "NotFound" });
       for (const e of body.embeds ?? []) {
         for (const media of [e.image, e.thumbnail]) {
           const name = media?.url?.startsWith("attachment://") ? media.url.slice(13) : undefined;
@@ -274,9 +339,16 @@ const api = createServer(async (req, res) => {
     }
     if (req.method === "PATCH") {
       const body = JSON.parse((await readBody(req)).toString("utf8") || "{}");
-      const problem = check(body, 0, true);
+      // an edit's blocks may name the message's own files
+      const own = (found.message.attachments ?? []).map((a) => a._id).filter(Boolean);
+      const problem = check({ ...body, attachments: own }, 0, true);
       if (problem) return send(problem.status, problem.body);
+      // a file is used once: the server refuses one an embed already uses
+      if (!claim(hook, embedIds(body))) return send(404, { type: "NotFound" });
+      if (body.embeds === undefined) body.keepEmbeds = true;
       const next = stored(hook, { ...body, username: found.message.masquerade?.name, avatar_url: found.message.masquerade?.avatar, masquerade: found.message.masquerade, interactions: found.message.interactions }, [], messageId);
+      if (body.keepEmbeds) next.embeds = found.message.embeds;
+      next.attachments = found.message.attachments;
       found.message = next;
       return send(200, next);
     }

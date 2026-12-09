@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { exportFile, importFile, loadDrafts, messageFrom, saveDrafts } from "../src/files.ts";
-import { isWebAddress, parseMessageLink, parseWebhookLink, webhookEndpoint } from "../src/links.ts";
+import { blocksUseNewFiles } from "../src/blocks.ts";
+import { filesBase } from "../src/hosts.ts";
+import { isWebAddress, parseChannelLink, parseMessageLink, parseWebhookLink, storedFileId, webhookEndpoint } from "../src/links.ts";
 import { parseBlocks, parseInline, directionOf } from "../src/markdown.ts";
 import { emptyBlock, emptyEmbed, emptyMessage, newDraft } from "../src/model.ts";
-import { editBody, messageToDraft, sendBody } from "../src/payload.ts";
-import { checkMessage } from "../src/validate.ts";
+import { editBody, editKeepsOldPictures, embedsKey, messageToDraft, referencedFiles, sendBody, threadOf } from "../src/payload.ts";
+import { PERMISSION, missing } from "../src/permissions.ts";
+import { TEMPLATES } from "../src/templates.ts";
+import { checkMessage, isReaction } from "../src/validate.ts";
 
 const API = "https://api.zrzur.com";
 const ID = "01JF0000000000000000000000";
@@ -131,9 +135,13 @@ test("the body has only what is filled in", () => {
     allowed_mentions: { parse: ["users"] },
     attachments: [{ id: 0, filename: "a.png" }],
   });
-  m.pingEveryone = true;
+  m.notify = "everyone";
   assert.deepEqual(sendBody(m).allowed_mentions, { parse: ["everyone", "roles", "users"] });
+  m.notify = "none";
+  assert.deepEqual(sendBody(m).allowed_mentions, { parse: [] });
   assert.deepEqual(Object.keys(editBody(m)).sort(), ["components", "content", "embeds"]);
+  // unchanged embeds are not sent again (their uploaded pictures stay)
+  assert.deepEqual(Object.keys(editBody(m, embedsKey(m))).sort(), ["components", "content"]);
 });
 
 test("a sent message comes back as a draft; only link buttons", () => {
@@ -291,11 +299,11 @@ test("reading direction", () => {
 });
 
 test("an imported file never pings everyone, and its pictures wait", () => {
-  const file = JSON.stringify({ format: "zrzur-hooks", version: 1, name: "x", message: { content: "@everyone hi", pingEveryone: true, avatarUrl: "https://tracker.example/p.png" } });
+  const file = JSON.stringify({ format: "zrzur-hooks", version: 1, name: "x", message: { content: "@everyone hi", notify: "everyone", avatarUrl: "https://tracker.example/p.png" } });
   const r = importFile(file, "x.json");
   assert.equal(r.ok, true);
   if (!r.ok) return;
-  assert.equal(r.draft.message.pingEveryone, false);
+  assert.equal(r.draft.message.notify, "users");
   assert.equal(r.draft.picturesHeld, true);
   // and they still wait after it is saved and opened again
   const store = new Map<string, string>();
@@ -361,4 +369,137 @@ test("bad reactions, an empty block and a wrong reply are caught", () => {
   m.replyTo = "https://example.com/nope";
   const keys = checkMessage(m).map((i) => i.key).sort();
   assert.deepEqual(keys, ["bad-reaction", "bad-reply", "empty-block"]);
+});
+
+test("a reply pings its author only when asked; the rest of the webhook API", () => {
+  const m = emptyMessage();
+  m.content = "hi";
+  m.replyTo = "01JTESTMESSAGE0000000000AA";
+  assert.deepEqual(sendBody(m).allowed_mentions, { parse: ["users"] });
+  m.replyMention = true;
+  assert.deepEqual(sendBody(m).allowed_mentions, { parse: ["users"], replied_user: true });
+  // a new forum post with tags; tags without a post name are an issue
+  m.threadName = "Release notes";
+  m.forumTags = "01jtesttag000000000000000a, 01JTESTTAG000000000000000B";
+  assert.deepEqual(sendBody(m).applied_tags, ["01JTESTTAG000000000000000A", "01JTESTTAG000000000000000B"]);
+  assert.equal(checkMessage(m).length, 0);
+  m.forumTags = "nope";
+  assert.ok(checkMessage(m).some((i) => i.key === "bad-tag"));
+  m.forumTags = "";
+  // into an existing thread: thread_id goes in the address, no thread_name
+  m.threadLink = "https://zrzur.com/server/01JTESTSERVER0000000000000/channel/01JTESTTHREAD0000000000000";
+  assert.equal(threadOf(m), "01JTESTTHREAD0000000000000");
+  assert.ok(checkMessage(m).some((i) => i.key === "thread-both"));
+  m.threadName = "";
+  assert.equal(sendBody(m).thread_name, undefined);
+  assert.equal(checkMessage(m).length, 0);
+  m.threadLink = "https://example.com/x";
+  assert.ok(checkMessage(m).some((i) => i.key === "bad-thread"));
+});
+
+test("files placed in blocks are uploaded first and named by id", () => {
+  const m = emptyMessage();
+  const file = emptyBlock("file");
+  file.picture.url = "attachment://report.pdf";
+  const gallery = emptyBlock("gallery");
+  gallery.items[0]!.url = "attachment://a.png";
+  m.blocks = [file, gallery];
+  m.embeds = [{ ...emptyEmbed(), title: "x", image: "attachment://b.png" }];
+  assert.equal(blocksUseNewFiles(m.blocks), true);
+  assert.deepEqual(referencedFiles(m).sort(), ["a.png", "b.png", "report.pdf"]);
+  assert.equal(checkMessage(m, ["report.pdf", "a.png", "b.png"]).length, 0);
+  assert.ok(checkMessage(m, ["a.png", "b.png"]).some((i) => i.key === "missing-file"));
+  const uploaded = new Map([
+    ["report.pdf", "F1"],
+    ["a.png", "F2"],
+    ["b.png", "F3"],
+  ]);
+  const body = sendBody(m, [], uploaded);
+  assert.deepEqual(body.components, [
+    { type: "File", attachment: "F1" },
+    { type: "Gallery", items: [{ attachment: "F2" }] },
+  ]);
+  // the embed's file is claimed by the embed, the others by the message
+  assert.equal((body.embeds as { image: unknown }[])[0]!.image, "F3");
+  assert.deepEqual(body.attachments, ["F1", "F2"]);
+  // a file block with nothing chosen is an issue; an edit cannot add files
+  file.picture.url = "";
+  assert.ok(checkMessage(m, ["a.png", "b.png"]).some((i) => i.key === "needs-file"));
+  file.picture.url = "attachment://report.pdf";
+  assert.ok(checkMessage(m, ["report.pdf"], true).some((i) => i.key === "new-file-in-edit"));
+});
+
+test("a sent message keeps its uploaded pictures and files when edited", () => {
+  const draft = messageToDraft({
+    content: "x",
+    embeds: [{ type: "Text", title: "t", media: { _id: "IMG1", tag: "attachments" }, thumbnail: { _id: "TH1" } }],
+    components: [{ type: "File", attachment: "DOC1", spoiler: true }],
+  });
+  assert.equal(draft.embeds[0]!.image, "file:IMG1");
+  assert.equal(draft.embeds[0]!.thumbnail, "file:TH1");
+  assert.equal(draft.blocks[0]!.kind, "file");
+  assert.equal(draft.blocks[0]!.picture.url, "file:DOC1");
+  assert.equal(draft.blocks[0]!.picture.spoiler, true);
+  assert.equal(checkMessage(draft, [], true).length, 0);
+  assert.ok(checkMessage(draft).some((i) => i.key === "old-file"));
+  const loaded = embedsKey(draft);
+  const body = editBody(draft, loaded);
+  assert.equal(body.embeds, undefined);
+  assert.deepEqual(body.components, [{ type: "File", attachment: "DOC1", spoiler: true }]);
+  // once the embeds change, the server would not take those files again
+  draft.embeds[0]!.title = "changed";
+  assert.equal(editKeepsOldPictures(draft, loaded), true);
+  assert.equal((editBody(draft, loaded).embeds as Record<string, unknown>[])[0]!.image, "IMG1");
+});
+
+test("what a design asks of the webhook's permissions", () => {
+  const m = emptyMessage();
+  m.content = "hello @everyone";
+  const bit = (...names: (keyof typeof PERMISSION)[]) => names.reduce((a, n) => a | (1n << PERMISSION[n]), 0n);
+  assert.deepEqual(missing(bit("SendMessage"), m, 0, false), []);
+  m.notify = "everyone";
+  assert.deepEqual(missing(bit("SendMessage"), m, 0, false), [{ name: "MentionEveryone", refused: false }]);
+  m.username = "News";
+  m.reactions = ["👍"];
+  assert.deepEqual(
+    missing(bit("SendMessage", "MentionEveryone"), m, 1, false).map((n) => n.name),
+    ["UploadFiles", "Masquerade", "React"],
+  );
+  assert.deepEqual(missing(undefined, m, 1, false), []);
+  // an edit changes text, embeds and blocks only
+  assert.deepEqual(missing(bit("SendMessage"), m, 1, true), []);
+});
+
+test("channel links, file references and the file server", () => {
+  assert.equal(parseChannelLink("01JTESTTHREAD0000000000000"), "01JTESTTHREAD0000000000000");
+  assert.equal(parseChannelLink("https://zrzur.com/channel/01JTESTTHREAD0000000000000"), "01JTESTTHREAD0000000000000");
+  assert.equal(parseChannelLink("https://zrzur.com/server/01JTESTSERVER0000000000000/channel/01JTESTTHREAD0000000000000/01JTESTMESSAGE0000000000AA"), "01JTESTTHREAD0000000000000");
+  assert.equal(parseChannelLink("javascript:alert(1)"), undefined);
+  assert.equal(storedFileId("file:abc_DEF-1"), "abc_DEF-1");
+  assert.equal(storedFileId("file:../x"), undefined);
+  assert.equal(filesBase("https://api.zrzur.com"), "https://cdn.zrzur.com");
+  assert.equal(filesBase("http://127.0.0.1:14831"), "http://127.0.0.1:14831/autumn");
+});
+
+test("every template builds a design the server takes, in every language", () => {
+  const langs = ["en", "ar", "de", "fr", "es", "ru", "zh-Hans"] as const;
+  assert.ok(TEMPLATES.length >= 9);
+  assert.equal(new Set(TEMPLATES.map((x) => x.id)).size, TEMPLATES.length);
+  for (const template of TEMPLATES) {
+    for (const lang of langs) {
+      assert.ok(template.name[lang]?.trim() && template.about[lang]?.trim(), `${template.id} ${lang}: names`);
+      const message = template.build(lang);
+      assert.deepEqual(checkMessage(message), [], `${template.id} ${lang}`);
+      const body = sendBody(message);
+      // only what a webhook may send: link buttons, static blocks
+      assert.ok(!JSON.stringify(body).includes("custom_id"), template.id);
+      for (const r of message.reactions) assert.ok(isReaction(r), `${template.id}: ${r}`);
+    }
+  }
+});
+
+test("keycap emoji are reactions the server takes", () => {
+  assert.equal(isReaction("1️⃣"), true);
+  assert.equal(isReaction("#️⃣"), true);
+  assert.equal(isReaction("1"), false);
 });

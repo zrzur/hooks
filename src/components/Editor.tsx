@@ -3,8 +3,9 @@ import { For, Index, Show, createSignal } from "solid-js";
 import { ApiError, API_BASE, getMessage } from "../api.ts";
 import { t, type Key } from "../i18n/index.ts";
 import { parseMessageLink } from "../links.ts";
-import { LIMITS, emptyButton, emptyEmbed, emptyField, newDraft, newId, type DraftEmbed } from "../model.ts";
-import { messageToDraft } from "../payload.ts";
+import { LIMITS, NOTIFY, emptyButton, emptyEmbed, emptyField, newDraft, newId, type DraftEmbed, type Notify } from "../model.ts";
+import { PERMISSION_TEXT, missing, type PermissionName } from "../permissions.ts";
+import { embedsKey, messageToDraft } from "../payload.ts";
 import {
   MAX_TARGETS,
   addFile,
@@ -44,12 +45,34 @@ export function errorText(error: unknown): string {
     TooManyEmbeds: "error.TooManyEmbeds",
     FailedValidation: "error.FailedValidation",
     CannotEditMessage: "error.CannotEditMessage",
+    MasqueradeNameTaken: "error.MasqueradeNameTaken",
+    InvalidUsername: "error.InvalidUsername",
+    OfficialAccount: "error.InvalidUsername",
+    ForumThreadRequired: "error.ForumThreadRequired",
+    UnknownChannel: "error.UnknownChannel",
+    UnknownMessage: "error.UnknownMessage",
+    BlockedLink: "error.BlockedLink",
+    AutoModBlocked: "error.AutoModBlocked",
+    FileTypeNotAllowed: "error.FileTypeNotAllowed",
+    FileTooSmall: "error.FileTooSmall",
+    TooManyReplies: "error.TooManyReplies",
+    EmptyMessage: "error.EmptyMessage",
+    PayloadTooLarge: "error.PayloadTooLarge",
+    InvalidOperation: "error.InvalidOperation",
+    InvalidProperty: "error.InvalidProperty",
+    Http413: "error.PayloadTooLarge",
   };
   if (error.kind === "RateLimited" || error.status === 429) {
-    return t("error.RateLimited", { seconds: Math.max(1, Math.ceil(error.retryAfter ?? 5)) });
+    // retryAfter is in milliseconds
+    return t("error.RateLimited", { seconds: Math.max(1, Math.ceil((error.retryAfter ?? 5000) / 1000)) });
   }
   const key = known[error.kind];
-  if (key) return t(key, { detail: error.detail ?? "" });
+  // the server names a missing permission; say it in the reader's language
+  const permission =
+    error.kind === "MissingPermission" && error.detail && Object.hasOwn(PERMISSION_TEXT, error.detail)
+      ? PERMISSION_TEXT[error.detail as PermissionName]
+      : undefined;
+  if (key) return t(key, { detail: permission ? t(permission) : (error.detail ?? "") });
   return t("error.other", { kind: error.kind });
 }
 
@@ -152,6 +175,18 @@ function Targets() {
                         ? t("targets.channel", { id: target.info.channelId })
                         : ""}
                   </span>
+                  <Show when={lacking(target.info?.permissions).length}>
+                    <span class="target-warn" role="note">
+                      <Icon name="alert" size={16} />
+                      <span>
+                        {t(lacking(target.info?.permissions).some((n) => n.refused) ? "perm.refused" : "perm.silent", {
+                          list: lacking(target.info?.permissions)
+                            .map((n) => t(PERMISSION_TEXT[n.name]))
+                            .join(t("perm.separator")),
+                        })}
+                      </span>
+                    </span>
+                  </Show>
                 </span>
                 <Show when={target.status === "error"}>
                   <IconButton icon="refresh" label={t("targets.checking")} onClick={() => void checkTarget(target.key)} />
@@ -188,8 +223,9 @@ function EditSent() {
       // a new open design, so a saved one is never overwritten; whoever holds
       // the token wrote it, so its pictures wait for a click too
       clearFiles();
-      openDraft({ ...newDraft(), message: messageToDraft(sent), picturesHeld: true });
-      setEditing({ targetKey: target.key, messageId: id });
+      const message = messageToDraft(sent);
+      openDraft({ ...newDraft(), message, picturesHeld: true });
+      setEditing({ targetKey: target.key, messageId: id, embedsAsLoaded: embedsKey(message) });
       toast(t("edit.loaded"), "ok");
       setLink("");
     } catch (error) {
@@ -672,6 +708,16 @@ function Files() {
   );
 }
 
+/** What a webhook lacks for the open design */
+const lacking = (bits: bigint | undefined) => missing(bits, draft.message, files.length, !!editing());
+
+const NOTIFY_TEXT: Record<Notify, Key> = {
+  none: "notify.none",
+  users: "notify.users",
+  roles: "notify.roles",
+  everyone: "notify.everyone",
+};
+
 function Options() {
   return (
     <Section title={t("options.title")} icon="lock">
@@ -681,20 +727,56 @@ function Options() {
         checked={draft.message.suppressEmbeds}
         onChange={(on) => updateMessage((m) => (m.suppressEmbeds = on))}
       />
-      <Toggle
-        label={t("options.pingEveryone")}
-        help={t("options.pingEveryoneHelp")}
-        checked={draft.message.pingEveryone}
-        onChange={(on) => updateMessage((m) => (m.pingEveryone = on))}
-      />
+      <div class="field">
+        <span class="field-top">
+          <span id="notify-label">{t("notify.title")}</span>
+        </span>
+        <div class="segmented wrap" role="radiogroup" aria-labelledby="notify-label">
+          <For each={NOTIFY}>
+            {(n) => (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={draft.message.notify === n}
+                onClick={() => updateMessage((m) => (m.notify = n))}
+              >
+                {t(NOTIFY_TEXT[n])}
+              </button>
+            )}
+          </For>
+        </div>
+        <p class="field-help">{t("notify.help")}</p>
+      </div>
       <TextField
-        label={t("options.threadName")}
-        help={t("options.threadNameHelp")}
-        value={draft.message.threadName}
-        max={LIMITS.threadName}
-        path="threadName"
-        onInput={(v) => updateMessage((m) => (m.threadName = v))}
+        label={t("thread.link")}
+        help={t("thread.linkHelp")}
+        value={draft.message.threadLink}
+        type="url"
+        dir="ltr"
+        placeholder="https://zrzur.com/server/…/channel/…"
+        path="threadLink"
+        onInput={(v) => updateMessage((m) => (m.threadLink = v))}
       />
+      <Show when={!draft.message.threadLink.trim()}>
+        <TextField
+          label={t("options.threadName")}
+          help={t("options.threadNameHelp")}
+          value={draft.message.threadName}
+          max={LIMITS.threadName}
+          path="threadName"
+          onInput={(v) => updateMessage((m) => (m.threadName = v))}
+        />
+        <Show when={draft.message.threadName.trim() || draft.message.forumTags.trim()}>
+          <TextField
+            label={t("thread.tags")}
+            help={t("thread.tagsHelp", { max: LIMITS.forumTags })}
+            value={draft.message.forumTags}
+            dir="ltr"
+            path="forumTags"
+            onInput={(v) => updateMessage((m) => (m.forumTags = v))}
+          />
+        </Show>
+      </Show>
       <TextField
         label={t("reply.link")}
         help={t("reply.help")}

@@ -2,10 +2,17 @@
 
 Design a message and send it to your Zrzur server through a webhook: text, a custom name,
 picture and name colour, embeds, cards and blocks (text, text with a picture or button beside
-it, galleries, separators, link buttons, coloured strips, spoilers), reactions members can
-vote with, a reply to another message, and files. The preview is drawn the way the Zrzur app
-draws a message, with the app's colours, fonts, sizes and default pictures. Edit or delete a
-message the webhook sent, and keep your designs in the browser or as files.
+it, galleries, files shown in place, separators, link buttons, coloured strips, spoilers),
+reactions members can vote with, a reply to another message (pinging its author or not), files,
+posting into a thread or starting a forum post with tags, and who the mentions may notify. The
+preview is drawn the way the Zrzur app draws a message, with the app's colours, fonts, sizes and
+default pictures. Edit or delete a message the webhook sent (its uploaded files stay), and keep
+your designs in the browser or as files. Nine ready-made templates (welcome and rules,
+announcement, event, poll, update notes, giveaway, going live, maintenance, links) start you off.
+
+Before sending, the site checks the design against the server's own rules and shows, for each
+webhook, which of its permissions the design lacks (embeds, files, own name and picture,
+reactions, role and @everyone pings, threads, forum posts).
 
 In seven languages (English, العربية, Deutsch, Français, Español, Русский, 简体中文), right to
 left for Arabic.
@@ -15,7 +22,9 @@ left for Arabic.
 A webhook link is a password: anyone who has it can post in that channel. Zrzur Hooks:
 
 - has no server of its own. The page is static files; your browser talks to the Zrzur API
-  directly, and to nothing else (the Content Security Policy allows only the API).
+  and its file server directly, and to nothing else (the Content Security Policy allows only
+  those two). A file a block shows in place is uploaded to the file server first, with the
+  token in a header, never in an address.
 - only accepts links to the configured API, so a link cannot send your token elsewhere.
 - keeps the link in memory unless you turn on "Remember these links on this device".
 - never puts webhook links in saved designs or exported files.
@@ -62,9 +71,30 @@ Cross-Origin-Opener-Policy: same-origin
 Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
 ```
 
-The Zrzur API must allow the site's origin in CORS (for example `https://hooks.zrzur.com` in
-`crates/core/config/src/cors.rs` or `ZRZUR_CORS_ORIGINS`), otherwise the browser blocks every
-request.
+The Zrzur API and its file server (autumn, `cdn.` next to `api.`) must allow the site's origin
+in CORS (for example `https://hooks.zrzur.com` in `crates/core/config/src/cors.rs` or
+`ZRZUR_CORS_ORIGINS`; both read the same list), otherwise the browser blocks every request.
+
+## What the webhook API offers, and what the site uses
+
+Checked against the backend's `main` on 2026-12-09 (`crates/delta/src/routes/webhooks`,
+`crates/core/models/src/v0/webhook_execute.rs`, `components.rs`).
+
+| API | Site |
+|---|---|
+| `content`, `username`, `avatar_url`, `masquerade.colour` | yes |
+| `embeds` (title, description, url, colour, author, fields, footer, timestamp, image, thumbnail; by address, `attachment://`, or a file id) | yes (`icon_url`: no, the app does not draw it) |
+| `components`: link buttons, Text, Section, Gallery, File, Separator, Container | yes |
+| interactive buttons and selects | no: only a webhook a bot made may send them, and a bot must answer them |
+| `interactions.reactions`, `restrict_reactions` | yes |
+| `replies` (up to 5), `allowed_mentions.replied_user` | one reply, ping or not |
+| `allowed_mentions.parse` | yes: nobody / people / + roles / + @everyone |
+| `flags` 4 (no link previews), 4096 (silent) | yes |
+| `?thread_id`, `thread_name`, `applied_tags` | yes |
+| multipart `files[n]`, uploads by id (`/webhooks/{id}/attachments` on the file server) | yes, the second when a block shows the file |
+| `GET /webhooks/{id}/{token}` with `permissions` | yes, for the warnings |
+| `GET`/`PATCH`/`DELETE .../messages/{id}` | yes; an edit leaves unchanged embeds alone |
+| `tts`, Slack and GitHub formats | no (ignored by the server / meant for other tools) |
 
 ## Licence
 

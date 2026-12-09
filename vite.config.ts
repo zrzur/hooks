@@ -1,13 +1,17 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import solid from "vite-plugin-solid";
 
+import { filesOrigin } from "./src/hosts.ts";
+
 /**
  * The Content Security Policy of the built site. The page may run only its
- * own files and talk only to the Zrzur API. (A server should also send it as
+ * own files and talk only to the Zrzur API and its file server (for files
+ * that blocks show in place). (A server should also send it as
  * a header, with frame-ancestors 'none': see README, "Deploy".)
  */
 export function contentSecurityPolicy(apiUrl: string): string {
   const api = new URL(apiUrl).origin;
+  const files = filesOrigin(apiUrl);
   return [
     "default-src 'none'",
     "script-src 'self'",
@@ -15,7 +19,7 @@ export function contentSecurityPolicy(apiUrl: string): string {
     "font-src 'self'",
     // pictures in the preview come from addresses people type
     "img-src 'self' https: blob: data:",
-    `connect-src ${api}`,
+    `connect-src ${files === api ? api : `${api} ${files}`}`,
     "manifest-src 'self'",
     "base-uri 'none'",
     "form-action 'none'",

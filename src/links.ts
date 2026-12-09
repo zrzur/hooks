@@ -105,3 +105,37 @@ export function isWebAddress(text: string): boolean {
 export function attachmentName(text: string): string | undefined {
   return text.startsWith("attachment://") ? text.slice("attachment://".length) : undefined;
 }
+
+/**
+ * `file:<id>`: a file already on the server, attached to the message being
+ * edited. Kept so an edit does not drop the message's own pictures.
+ */
+export function storedFileId(text: string): string | undefined {
+  const m = /^file:([0-9A-Za-z_-]{1,64})$/.exec(text);
+  return m ? m[1] : undefined;
+}
+
+export function storedFile(id: string): string {
+  return `file:${id}`;
+}
+
+/**
+ * A channel's or thread's id from its link (`…/channel/<id>`, with or without
+ * a message after it), or a bare id
+ */
+export function parseChannelLink(pasted: string): string | undefined {
+  const text = pasted.trim();
+  if (isUlid(text)) return text;
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+  const parts = url.pathname.split("/").filter(Boolean);
+  const channel = parts.lastIndexOf("channel");
+  if (channel < 0 || parts.length < channel + 2 || parts.length > channel + 3) return undefined;
+  const id = parts[channel + 1]!;
+  return isUlid(id) ? id : undefined;
+}

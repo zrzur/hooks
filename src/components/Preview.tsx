@@ -2,7 +2,9 @@ import { For, Match, Show, Switch, createMemo, createSignal, type JSX } from "so
 
 import { defaultAvatar } from "../avatars.ts";
 import { t } from "../i18n/index.ts";
-import { attachmentName, isWebAddress, parseMessageLink } from "../links.ts";
+import { fileAddress } from "../api.ts";
+import { filesInBlocks } from "../blocks.ts";
+import { attachmentName, isWebAddress, parseChannelLink, parseMessageLink, storedFileId } from "../links.ts";
 import { embedIsEmpty, type DraftBlock, type DraftButton, type DraftEmbed, type DraftField, type DraftMedia } from "../model.ts";
 import { reactionWire } from "../payload.ts";
 import { draft, files, showPictures, targets } from "../state.ts";
@@ -15,6 +17,8 @@ import { Markdown, SafeLink, calendarTime, directionOf } from "./Markdown.tsx";
 
 /** A picture address as the preview may load it: a web address, or a file added here */
 function pictureSource(value: string): string | undefined {
+  const stored = storedFileId(value);
+  if (stored) return fileAddress(stored, "attachments");
   const name = attachmentName(value);
   if (name !== undefined) return files.find((f) => f.name === name)?.preview;
   return isWebAddress(value) ? value : undefined;
@@ -256,6 +260,11 @@ function BlockView(props: { block: DraftBlock }): JSX.Element {
           <For each={props.block.items.filter((m) => m.url.trim())}>{(m) => <Media item={m} class="media-image" />}</For>
         </div>
       </Match>
+      <Match when={props.block.kind === "file" && props.block.picture.url.trim()}>
+        <Veil hidden={props.block.picture.spoiler}>
+          <BlockFile value={props.block.picture.url.trim()} />
+        </Veil>
+      </Match>
       <Match when={props.block.kind === "separator"}>
         <div
           class="zseparator"
@@ -280,6 +289,51 @@ function BlockView(props: { block: DraftBlock }): JSX.Element {
   );
 }
 
+/** A file shown in place by a file block: one added here, or the sent message's own */
+function BlockFile(props: { value: string }): JSX.Element {
+  const added = () => {
+    const name = attachmentName(props.value);
+    return name === undefined ? undefined : files.find((f) => f.name === name);
+  };
+  return (
+    <Show when={added() || storedFileId(props.value)}>
+      <Show
+        when={added()?.preview}
+        fallback={
+          <FileCard
+        name={added()?.name ?? t("blocks.fileKept")}
+        size={added()?.file.size}
+        text={added()?.file.type.startsWith("text/") ?? false}
+          />
+        }
+      >
+        <img class="attachment-image" src={added()!.preview} alt={added()!.name} />
+      </Show>
+    </Show>
+  );
+}
+
+function FileCard(props: { name: string; size?: number; text: boolean }): JSX.Element {
+  return (
+    <div class="file-card">
+      <span class="file-card-tile">
+        <Icon name={props.text ? "file-text" : "file"} />
+      </span>
+      <span class="file-card-info">
+        <span class="file-card-name" dir="auto">
+          {props.name}
+        </span>
+        <Show when={props.size !== undefined}>
+          <span class="file-card-size">{fileSize(props.size!)}</span>
+        </Show>
+      </span>
+      <span class="file-card-download">
+        <Icon name="download" />
+      </span>
+    </div>
+  );
+}
+
 // --- the message ---------------------------------------------------------------------
 
 function fileSize(bytes: number): string {
@@ -297,7 +351,11 @@ export function Preview() {
   const fallbackAvatar = () => defaultAvatar(first()?.info?.id ?? first()?.ref.id ?? "zrzur-hooks");
   const nameColour = () => (/^#[0-9A-Fa-f]{6}$/.test(m().nameColour) ? m().nameColour : undefined);
   const embeds = createMemo(() => (m().suppressEmbeds ? [] : m().embeds.filter((e) => !embedIsEmpty(e))));
-  const loose = () => files.filter((f) => !isUsedInEmbed(f.name));
+  // as the app does: files an embed or a block shows are not listed again
+  const loose = createMemo(() => {
+    const placed = filesInBlocks(m().blocks);
+    return files.filter((f) => !isUsedInEmbed(f.name) && !placed.has(f.name));
+  });
   const reactions = createMemo(() => [...new Set(m().reactions.map(reactionWire).filter(Boolean))]);
   const [now] = createSignal(new Date());
   const empty = () =>
@@ -316,7 +374,18 @@ export function Preview() {
         </Show>
       </header>
       <div class="chat-body">
-        <Show when={m().threadName.trim()}>
+        <Show when={m().threadLink.trim()}>
+          <div class="thread-chip">
+            <Icon name="thread" />
+            <div>
+              <div class="thread-chip-name">{t("preview.inThread")}</div>
+              <div class="thread-chip-sub" dir="ltr">
+                {parseChannelLinkSafe(m().threadLink)}
+              </div>
+            </div>
+          </div>
+        </Show>
+        <Show when={!m().threadLink.trim() && m().threadName.trim()}>
           <div class="thread-chip">
             <Icon name="thread" />
             <div>
@@ -376,22 +445,7 @@ export function Preview() {
                     {(f) => (
                       <Show
                         when={f.preview}
-                        fallback={
-                          <div class="file-card">
-                            <span class="file-card-tile">
-                              <Icon name={f.file.type.startsWith("text/") ? "file-text" : "file"} />
-                            </span>
-                            <span class="file-card-info">
-                              <span class="file-card-name" dir="auto">
-                                {f.name}
-                              </span>
-                              <span class="file-card-size">{fileSize(f.file.size)}</span>
-                            </span>
-                            <span class="file-card-download">
-                              <Icon name="download" />
-                            </span>
-                          </div>
-                        }
+                        fallback={<FileCard name={f.name} size={f.file.size} text={f.file.type.startsWith("text/")} />}
                       >
                         <img class="attachment-image" src={f.preview} alt={f.name} />
                       </Show>
@@ -437,4 +491,9 @@ function isUsedInEmbed(name: string): boolean {
   return draft.message.embeds.some(
     (e) => attachmentName(e.image) === name || attachmentName(e.thumbnail) === name,
   );
+}
+
+function parseChannelLinkSafe(text: string): string {
+  const id = parseChannelLink(text);
+  return id ? `…${id.slice(-8)}` : "";
 }

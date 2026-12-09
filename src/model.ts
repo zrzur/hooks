@@ -36,7 +36,11 @@ export interface DraftButton {
   emoji: string;
 }
 
-/** A picture in a gallery or beside a section: a web address */
+/**
+ * A picture in a gallery or beside a section, or the file of a file block:
+ * a web address, `attachment://<name>` for a file added here, or
+ * `file:<id>` for a file already on the message being edited
+ */
 export interface DraftMedia {
   id: string;
   url: string;
@@ -52,7 +56,7 @@ export interface DraftMedia {
  * One shape for every kind keeps the editor and the saved form simple; only
  * the fields of its kind are sent.
  */
-export type BlockKind = "text" | "section" | "gallery" | "separator" | "buttons" | "card";
+export type BlockKind = "text" | "section" | "gallery" | "separator" | "buttons" | "file" | "card";
 
 export interface DraftBlock {
   id: string;
@@ -63,6 +67,7 @@ export interface DraftBlock {
   paragraphs: string[];
   /** section: what sits beside it */
   accessory: "none" | "picture" | "button";
+  /** section: the picture beside it; file: the file shown in place */
   picture: DraftMedia;
   button: DraftButton;
   /** gallery: one to ten pictures */
@@ -99,11 +104,23 @@ export interface DraftMessage {
   silent: boolean;
   /** No link previews */
   suppressEmbeds: boolean;
+  /** Post into this existing thread of the webhook's channel (link or id), or empty */
+  threadLink: string;
   /** In a forum channel: start a thread with this name */
   threadName: string;
-  /** Let @everyone, @online and role mentions notify (needs the webhook's permission) */
-  pingEveryone: boolean;
+  /** Tags of that new forum thread: ids, separated by spaces or commas */
+  forumTags: string;
+  /** Who the mentions in the text may notify (`allowed_mentions`) */
+  notify: Notify;
 }
+
+/**
+ * none: nobody; users: people mentioned by name; roles: also roles;
+ * everyone: also @everyone and @online. Roles and @everyone also need the
+ * webhook's own permission.
+ */
+export type Notify = "none" | "users" | "roles" | "everyone";
+export const NOTIFY: readonly Notify[] = ["none", "users", "roles", "everyone"];
 
 export interface Draft {
   id: string;
@@ -146,6 +163,8 @@ export const LIMITS = {
   buttonUrl: 512,
   emoji: 32,
   threadName: 100,
+  forumTags: 5,
+  replies: 5,
   files: 5,
   /** bytes per file (the server's default) */
   fileBytes: 20_000_000,
@@ -246,8 +265,10 @@ export function emptyMessage(): DraftMessage {
     replyMention: false,
     silent: false,
     suppressEmbeds: false,
+    threadLink: "",
     threadName: "",
-    pingEveryone: false,
+    forumTags: "",
+    notify: "users",
   };
 }
 

@@ -5,12 +5,14 @@
 import { blocksExport, blocksFrom } from "./blocks.ts";
 import {
   LIMITS,
+  NOTIFY,
   emptyEmbed,
   emptyMessage,
   newId,
   type Draft,
   type DraftEmbed,
   type DraftMessage,
+  type Notify,
 } from "./model.ts";
 
 /** Largest file we read (a full message is far smaller) */
@@ -93,10 +95,21 @@ export function messageFrom(raw: unknown): DraftMessage {
   message.avatarUrl = str(m.avatarUrl ?? m.avatar_url, LIMITS.avatarUrl);
   message.embeds = arr(m.embeds, LIMITS.embeds).flatMap((e) => embedFrom(e) ?? []);
   message.threadName = str(m.threadName ?? m.thread_name, LIMITS.threadName);
+  message.threadLink = str(m.threadLink, 200);
+  message.forumTags = str(
+    m.forumTags ?? (Array.isArray(m.applied_tags) ? m.applied_tags.filter((x) => typeof x === "string").join(" ") : ""),
+    200,
+  );
   message.silent = bool(m.silent) || (typeof m.flags === "number" && (m.flags & (1 << 12)) !== 0);
   message.suppressEmbeds = bool(m.suppressEmbeds) || (typeof m.flags === "number" && (m.flags & (1 << 2)) !== 0);
-  message.pingEveryone = bool(m.pingEveryone);
-  // (importFile turns this off again: a stranger's file must not ping a server)
+  // our older files had one switch for @everyone and roles
+  message.notify =
+    typeof m.notify === "string" && (NOTIFY as readonly string[]).includes(m.notify)
+      ? (m.notify as Notify)
+      : bool(m.pingEveryone)
+        ? "everyone"
+        : "users";
+  // (importFile lowers this again: a stranger's file must not ping a server)
 
   // cards and blocks (ours or the webhook form), or our older rows of buttons
   message.blocks = blocksFrom(m.blocks ?? m.rows ?? m.components);
@@ -158,7 +171,7 @@ export function importFile(text: string, name: string): { ok: true; draft: Draft
     updatedAt: Date.now(),
   };
   // a file never decides to ping everyone, and its pictures wait for a click
-  draft.message.pingEveryone = false;
+  if (draft.message.notify === "roles" || draft.message.notify === "everyone") draft.message.notify = "users";
   draft.message.replyMention = false;
   draft.picturesHeld = true;
   return { ok: true, draft };

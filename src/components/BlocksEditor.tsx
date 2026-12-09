@@ -16,7 +16,8 @@ import {
   type DraftMessage,
 } from "../model.ts";
 import { reactionWire } from "../payload.ts";
-import { draft, updateMessage } from "../state.ts";
+import { attachmentName, storedFileId } from "../links.ts";
+import { draft, editing, files, updateMessage } from "../state.ts";
 import { isReaction } from "../validate.ts";
 import { IconButton, Section, TextField, Toggle, issueAt } from "./Fields.tsx";
 import { Icon, type IconName } from "./Icons.tsx";
@@ -138,6 +139,9 @@ function MediaFields(props: { media: DraftMedia; path: string; set: (change: (m:
           <IconButton icon="trash" danger label={t("blocks.removePicture")} onClick={() => props.onRemove!()} />
         </Show>
       </div>
+      <Show when={!editing() && files.some((f) => f.preview)}>
+        <FileChoice value={props.media.url} pictures onPick={(v) => props.set((m) => (m.url = v))} />
+      </Show>
       <TextField
         label={t("blocks.pictureAlt")}
         value={props.media.description}
@@ -157,7 +161,53 @@ const KIND: Record<BlockKind, { icon: IconName; name: Key }> = {
   gallery: { icon: "image", name: "blocks.gallery" },
   separator: { icon: "minus", name: "blocks.separator" },
   buttons: { icon: "link", name: "blocks.buttons" },
+  file: { icon: "file", name: "blocks.file" },
 };
+
+/**
+ * Choose one of the files added under "Files" (sent with the message), or
+ * keep the one a sent message already has
+ */
+function FileChoice(props: { value: string; pictures?: boolean; onPick: (value: string) => void }) {
+  const picked = () => attachmentName(props.value.trim());
+  const choices = () => files.filter((f) => !props.pictures || f.preview);
+  return (
+    <div class="file-choice">
+      <Show when={storedFileId(props.value.trim())}>
+        <span class="file-chip on">
+          <Icon name="file" size={16} />
+          {t("blocks.fileKept")}
+        </span>
+      </Show>
+      <Show
+        when={!editing() && choices().length}
+        fallback={
+          <Show when={!storedFileId(props.value.trim())}>
+            <p class="field-help">{t(editing() ? "blocks.fileNoneInEdit" : "blocks.fileNone")}</p>
+          </Show>
+        }
+      >
+        <span class="file-choice-label">{t(props.pictures ? "blocks.fromFiles" : "blocks.pickFile")}</span>
+        <For each={choices()}>
+          {(f) => (
+            <button
+              type="button"
+              class="file-chip"
+              classList={{ on: picked() === f.name }}
+              aria-pressed={picked() === f.name}
+              onClick={() => props.onPick(`attachment://${f.name}`)}
+            >
+              <Show when={f.preview} fallback={<Icon name="file" size={16} />}>
+                <img src={f.preview} alt="" />
+              </Show>
+              <span dir="auto">{f.name}</span>
+            </button>
+          )}
+        </For>
+      </Show>
+    </div>
+  );
+}
 
 function freshCopy(b: DraftBlock): DraftBlock {
   const copy = structuredClone(b);
@@ -181,7 +231,9 @@ function BlockList(props: { get: (m: DraftMessage) => DraftBlock[]; list: DraftB
   const change = (fn: (list: DraftBlock[]) => void) => updateMessage((m) => fn(props.get(m)));
   const add = (kind: BlockKind) => change((list) => void list.push(emptyBlock(kind)));
   const kinds = (): BlockKind[] =>
-    props.nested ? ["text", "section", "gallery", "separator", "buttons"] : ["card", "text", "section", "gallery", "separator", "buttons"];
+    props.nested
+      ? ["text", "section", "gallery", "file", "separator", "buttons"]
+      : ["card", "text", "section", "gallery", "file", "separator", "buttons"];
   return (
     <div class="block-list">
       <Index each={props.list}>
@@ -312,6 +364,12 @@ function BlockCard(props: {
           <Show when={b().accessory === "button"}>
             <ButtonFields button={b().button} path={`${props.path}.button`} set={(fn) => props.set((x) => fn(x.button))} />
           </Show>
+        </Show>
+
+        <Show when={b().kind === "file"}>
+          <p class="field-help">{t("blocks.fileHelp")}</p>
+          <FileChoice value={b().picture.url} onPick={(v) => props.set((x) => (x.picture.url = v))} />
+          <Toggle label={t("blocks.spoiler")} checked={b().picture.spoiler} onChange={(on) => props.set((x) => (x.picture.spoiler = on))} />
         </Show>
 
         <Show when={b().kind === "gallery"}>
