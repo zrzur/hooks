@@ -1,11 +1,11 @@
-import { For, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createSignal, onCleanup, onMount, createMemo } from "solid-js";
 import { unwrap } from "solid-js/store";
 
 import { deleteMessage, editMessage, sendMessage, uploadFile } from "./api.ts";
 import { defaultAvatar } from "./avatars.ts";
 import { blocksUseNewFiles } from "./blocks.ts";
 import { designFromHash, shareLink } from "./share.ts";
-import { TEMPLATES, hasExampleLinks, type Template } from "./templates.ts";
+import { TEMPLATES, hasExampleLinks, type Template, TEMPLATE_CATEGORIES, type TemplateCategory } from "./templates.ts";
 import { Editor, errorText } from "./components/Editor.tsx";
 import { LanguageMenu } from "./components/LanguageMenu.tsx";
 import { issueText, issues } from "./components/Fields.tsx";
@@ -66,6 +66,19 @@ function Header(props: { onDrafts: () => void; onTemplates: () => void }) {
 /** Ready-made designs, in the open language */
 function TemplatesDialog(props: { open: boolean; onClose: () => void }) {
   let dialog: HTMLDialogElement | undefined;
+  let previewBox: HTMLDivElement | undefined;
+  const [category, setCategory] = createSignal<TemplateCategory | "all">("all");
+  const [chosen, setChosen] = createSignal(TEMPLATES[0]!.id);
+  const shown = createMemo(() => TEMPLATES.filter((x) => category() === "all" || x.category === category()));
+  const current = createMemo(() => TEMPLATES.find((x) => x.id === chosen()) ?? TEMPLATES[0]!);
+  // built again when the language changes, so times and words stay current
+  const sample = createMemo(() => current().build(lang()));
+  const pick = (template: Template) => {
+    setChosen(template.id);
+    previewBox?.scrollTo({ top: 0 });
+    // on a phone the preview sits under the list
+    if (matchMedia("(max-width: 760px)").matches) previewBox?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   createEffect(() => {
     if (!dialog) return;
     if (props.open && !dialog.open) dialog.showModal();
@@ -94,25 +107,63 @@ function TemplatesDialog(props: { open: boolean; onClose: () => void }) {
           <Icon name="x" />
         </button>
       </div>
-      <div class="dialog-body">
-        <p class="box-help">{t("templates.help")}</p>
-        <ul class="template-grid">
-          <For each={TEMPLATES}>
-            {(template) => (
-              <li>
-                <button type="button" class="template-card" onClick={() => use(template)}>
-                  <span class="template-icon">
-                    <Icon name={template.icon} />
-                  </span>
-                  <span class="template-text">
-                    <span class="template-name">{template.name[lang()]}</span>
-                    <span class="template-about">{template.about[lang()]}</span>
+      <div class="dialog-body template-gallery">
+        <div class="template-side">
+          <p class="box-help">{t("templates.help")}</p>
+          <div class="template-tabs" role="group" aria-label={t("templates.categories")}>
+            <For each={["all", ...TEMPLATE_CATEGORIES] as const}>
+              {(c) => (
+                <button
+                  type="button"
+                  class="template-tab"
+                  aria-pressed={category() === c}
+                  onClick={() => setCategory(c)}
+                >
+                  {t(`templates.category.${c}`)}
+                  <span class="template-tab-count">
+                    {c === "all" ? TEMPLATES.length : TEMPLATES.filter((x) => x.category === c).length}
                   </span>
                 </button>
-              </li>
-            )}
-          </For>
-        </ul>
+              )}
+            </For>
+          </div>
+          <ul class="template-list">
+            <For each={shown()}>
+              {(template) => (
+                <li>
+                  <button
+                    type="button"
+                    class="template-card"
+                    aria-pressed={template.id === chosen()}
+                    onClick={() => pick(template)}
+                    onDblClick={() => use(template)}
+                  >
+                    <span class="template-icon">
+                      <Icon name={template.icon} />
+                    </span>
+                    <span class="template-text">
+                      <span class="template-name">{template.name[lang()]}</span>
+                      <span class="template-about">{template.about[lang()]}</span>
+                    </span>
+                  </button>
+                </li>
+              )}
+            </For>
+          </ul>
+        </div>
+        <div class="template-show" ref={previewBox}>
+          <div class="template-show-head">
+            <div class="template-show-title">
+              <span class="template-name">{current().name[lang()]}</span>
+              <span class="template-about">{current().about[lang()]}</span>
+            </div>
+            <button type="button" class="btn primary" onClick={() => use(current())}>
+              <Icon name="check" size={16} />
+              {t("templates.use")}
+            </button>
+          </div>
+          <Preview message={sample()} compact />
+        </div>
       </div>
     </dialog>
   );

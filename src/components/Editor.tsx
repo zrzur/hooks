@@ -227,7 +227,7 @@ function EditSent() {
       clearFiles();
       const message = messageToDraft(sent);
       openDraft({ ...newDraft(), message, picturesHeld: true });
-      setEditing({ targetKey: target.key, messageId: id, embedsAsLoaded: embedsKey(message) });
+      setEditing({ targetKey: target.key, messageId: id, embedsAsLoaded: embedsKey(message), hadText: !!message.content.trim() });
       toast(t("edit.loaded"), "ok");
       setLink("");
     } catch (error) {

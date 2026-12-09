@@ -5,7 +5,7 @@ import { t } from "../i18n/index.ts";
 import { fileAddress } from "../api.ts";
 import { filesInBlocks } from "../blocks.ts";
 import { attachmentName, isWebAddress, parseChannelLink, parseMessageLink, storedFileId } from "../links.ts";
-import { embedIsEmpty, type DraftBlock, type DraftButton, type DraftEmbed, type DraftField, type DraftMedia } from "../model.ts";
+import { embedIsEmpty, type DraftMessage, type DraftBlock, type DraftButton, type DraftEmbed, type DraftField, type DraftMedia } from "../model.ts";
 import { reactionWire, replyIds } from "../payload.ts";
 import { draft, files, showPictures, targets } from "../state.ts";
 import { Icon, ZrzurMark } from "./Icons.tsx";
@@ -343,9 +343,14 @@ function fileSize(bytes: number): string {
   return `${bytes} B`;
 }
 
-export function Preview() {
-  const m = () => draft.message;
-  const first = () => targets.find((x) => x.status === "ok");
+/**
+ * The chat preview. Without a message it shows the design being edited, with its
+ * files and webhook; with one (a template) it shows only that message.
+ */
+export function Preview(props: { message?: DraftMessage; compact?: boolean } = {}) {
+  const own = () => !props.message;
+  const m = () => props.message ?? draft.message;
+  const first = () => (own() ? targets.find((x) => x.status === "ok") : undefined);
   const name = () => m().username.trim() || first()?.info?.name || t("preview.webhook");
   const avatar = () => m().avatarUrl.trim() || first()?.info?.avatarUrl || "";
   const fallbackAvatar = () => defaultAvatar(first()?.info?.id ?? first()?.ref.id ?? "zrzur-hooks");
@@ -353,16 +358,17 @@ export function Preview() {
   const embeds = createMemo(() => (m().suppressEmbeds ? [] : m().embeds.filter((e) => !embedIsEmpty(e))));
   // as the app does: files an embed or a block shows are not listed again
   const loose = createMemo(() => {
+    if (!own()) return [];
     const placed = filesInBlocks(m().blocks);
     return files.filter((f) => !isUsedInEmbed(f.name) && !placed.has(f.name));
   });
   const reactions = createMemo(() => [...new Set(m().reactions.map(reactionWire).filter(Boolean))]);
   const [now] = createSignal(new Date());
   const empty = () =>
-    !m().content.trim() && m().embeds.every(embedIsEmpty) && m().blocks.length === 0 && files.length === 0;
+    !m().content.trim() && m().embeds.every(embedIsEmpty) && m().blocks.length === 0 && (!own() || files.length === 0);
 
   return (
-    <section class="chat" aria-label={t("preview.title")}>
+    <section class="chat" classList={{ "chat-compact": !!props.compact }} aria-label={t("preview.title")}>
       <header class="chat-head">
         <Icon name="hash" />
         <span class="chat-head-name">{t("preview.channelName")}</span>
@@ -484,7 +490,9 @@ export function Preview() {
           </article>
         </Show>
       </div>
-      <p class="chat-note">{t("preview.note")}</p>
+      <Show when={!props.compact}>
+        <p class="chat-note">{t("preview.note")}</p>
+      </Show>
     </section>
   );
 }

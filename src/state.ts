@@ -191,6 +191,8 @@ export const [editing, setEditing] = createSignal<{
   messageId: string;
   /** The message's embeds as loaded (wire form): left alone when unchanged */
   embedsAsLoaded: string;
+  /** The sent message had text: an edit cannot take all of it away */
+  hadText: boolean;
 }>();
 
 // --- pictures in the preview -------------------------------------------------

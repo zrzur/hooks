@@ -43,6 +43,7 @@ export type IssueKey =
   | "needs-file"
   | "old-file"
   | "new-file-in-edit"
+  | "edit-clears-text"
   | "bad-thread"
   | "thread-both"
   | "bad-tag"

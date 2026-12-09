@@ -10,7 +10,7 @@ import { emptyBlock, emptyEmbed, emptyMessage, newDraft } from "../src/model.ts"
 import { editBody, editKeepsOldPictures, embedsKey, messageToDraft, referencedFiles, sendBody, threadOf } from "../src/payload.ts";
 import { PERMISSION, missing } from "../src/permissions.ts";
 import { designFromHash, shareLink } from "../src/share.ts";
-import { TEMPLATES, next } from "../src/templates.ts";
+import { TEMPLATES, TEMPLATE_CATEGORIES, next } from "../src/templates.ts";
 import { checkMessage, isReaction } from "../src/validate.ts";
 
 const API = "https://api.zrzur.com";
@@ -561,4 +561,36 @@ test("a plain line right under a list item joins it, as the app draws it", () =>
   // a heading or a quote still ends the list
   assert.equal(parseBlocks("- one\n## Title").length, 2);
   assert.equal(parseBlocks("- one\n> quote").length, 2);
+});
+
+test("templates are translated, sorted into a group, and their times are now or later", () => {
+  const langs = ["en", "ar", "de", "fr", "es", "ru", "zh-Hans"] as const;
+  for (const c of TEMPLATE_CATEGORIES) assert.ok(TEMPLATES.some((x) => x.category === c), c);
+  const start = Math.floor(Date.now() / 1000) - 5;
+  for (const template of TEMPLATES) {
+    assert.ok(TEMPLATE_CATEGORIES.includes(template.category), template.id);
+    const english = JSON.stringify(template.build("en"));
+    for (const lang of langs) {
+      const all = JSON.stringify(template.build(lang));
+      // no placeholder left behind, no "undefined" from a missing word
+      assert.ok(!/\{[a-z]+\}|undefined/.test(all), `${template.id} ${lang}`);
+      if (lang !== "en") assert.notEqual(all, english, `${template.id} ${lang}: not translated`);
+      for (const [, at] of all.matchAll(/<t:(\d+)(?::[tTdDfFRsS])?>/g)) {
+        assert.ok(Number(at) >= start, `${template.id} ${lang}: a time in the past`);
+      }
+      // Arabic and Chinese texts carry their own script, not only English words
+      if (lang === "ar") assert.ok(/[\u0600-\u06FF]/.test(all), template.id);
+      if (lang === "zh-Hans") assert.ok(/[\u4E00-\u9FFF]/.test(all), template.id);
+    }
+  }
+});
+
+test("an edit leaves out empty text, which Zrzur refuses and keeps as it was", () => {
+  const m = emptyMessage();
+  m.blocks = [{ ...emptyBlock("card"), children: [{ ...emptyBlock("text"), text: "Only a card" }] }];
+  const body = editBody(m) as { content?: string; components?: unknown[] };
+  assert.equal("content" in body, false);
+  assert.equal(body.components?.length, 1);
+  m.content = "Now with text";
+  assert.equal((editBody(m) as { content?: string }).content, "Now with text");
 });

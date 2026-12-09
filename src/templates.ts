@@ -20,6 +20,7 @@ type L = Record<Lang, string>;
 
 export interface Template {
   id: string;
+  category: TemplateCategory;
   icon: IconName;
   name: L;
   about: L;
@@ -49,47 +50,6 @@ export function next(day: number, hour: number, from = new Date()): number {
 
 /** A time every reader sees in their own zone, and how far away it is */
 const stamp = (seconds: number): string => `<t:${seconds}:F> · <t:${seconds}:R>`;
-
-// --- welcome and rules ----------------------------------------------------------
-
-const WELCOME = {
-  title: {
-    en: "## Welcome to the server! 👋",
-    ar: "## أهلًا بك في الخادم! 👋",
-    de: "## Willkommen auf dem Server! 👋",
-    fr: "## Bienvenue sur le serveur ! 👋",
-    es: "## ¡Bienvenido al servidor! 👋",
-    ru: "## Добро пожаловать на сервер! 👋",
-    "zh-Hans": "## 欢迎来到本服务器！👋",
-  },
-  intro: {
-    en: "We're glad you're here. Take a minute to read the rules, then come and say hi.",
-    ar: "يسعدنا وجودك هنا. خذ دقيقة لقراءة القواعد، ثم تعال وألقِ التحية.",
-    de: "Schön, dass du da bist. Nimm dir kurz Zeit für die Regeln und sag dann Hallo.",
-    fr: "Ravis de vous voir ici. Prenez une minute pour lire les règles, puis venez dire bonjour.",
-    es: "Nos alegra que estés aquí. Tómate un minuto para leer las normas y luego ven a saludar.",
-    ru: "Рады, что вы здесь. Прочитайте правила и приходите поздороваться.",
-    "zh-Hans": "很高兴你的到来。请花一分钟阅读规则，然后来打个招呼吧。",
-  },
-  rules: {
-    en: "### Rules\n1. **Be kind.** No insults, hate or harassment.\n2. **Stay on topic.** Each channel has its subject.\n3. **No spam or ads.** Ask the team first.\n4. **Keep it safe.** Nothing adult or shocking.\n5. **Listen to the team.** They keep this place nice.",
-    ar: "### القواعد\n1. **كن لطيفًا.** لا إهانات ولا كراهية ولا تحرّش.\n2. **التزم بالموضوع.** لكل قناة موضوعها.\n3. **لا رسائل مزعجة ولا إعلانات.** اسأل الفريق أولًا.\n4. **حافظ على الأمان.** لا محتوى للبالغين ولا محتوى صادمًا.\n5. **استمع إلى الفريق.** فهم يحافظون على هذا المكان.",
-    de: "### Regeln\n1. **Sei freundlich.** Keine Beleidigungen, kein Hass, keine Belästigung.\n2. **Bleib beim Thema.** Jeder Kanal hat sein Thema.\n3. **Kein Spam, keine Werbung.** Frag zuerst das Team.\n4. **Bleib sicher.** Nichts für Erwachsene, nichts Schockierendes.\n5. **Hör auf das Team.** Es hält diesen Ort angenehm.",
-    fr: "### Règles\n1. **Soyez bienveillant.** Pas d’insultes, de haine ni de harcèlement.\n2. **Restez dans le sujet.** Chaque salon a son thème.\n3. **Pas de spam ni de pub.** Demandez d’abord à l’équipe.\n4. **Restez prudent.** Rien pour adultes ni de choquant.\n5. **Écoutez l’équipe.** Elle garde cet endroit agréable.",
-    es: "### Normas\n1. **Sé amable.** Nada de insultos, odio ni acoso.\n2. **Respeta el tema.** Cada canal tiene el suyo.\n3. **Nada de spam ni publicidad.** Pregunta antes al equipo.\n4. **Mantén la seguridad.** Nada para adultos ni impactante.\n5. **Escucha al equipo.** Mantiene este lugar agradable.",
-    ru: "### Правила\n1. **Будьте вежливы.** Без оскорблений, ненависти и травли.\n2. **Держитесь темы.** У каждого канала своя.\n3. **Без спама и рекламы.** Сначала спросите команду.\n4. **Безопасность.** Ничего для взрослых и шокирующего.\n5. **Слушайте команду.** Она поддерживает порядок.",
-    "zh-Hans": "### 规则\n1. **友善待人。** 禁止辱骂、仇恨言论和骚扰。\n2. **紧扣主题。** 每个频道都有自己的主题。\n3. **禁止刷屏和广告。** 请先询问管理团队。\n4. **注意安全。** 禁止成人或令人不适的内容。\n5. **听从管理团队。** 他们维护着这里的良好氛围。",
-  },
-  thanks: {
-    en: "Have fun! 💜",
-    ar: "استمتع بوقتك! 💜",
-    de: "Viel Spaß! 💜",
-    fr: "Amusez-vous bien ! 💜",
-    es: "¡Diviértete! 💜",
-    ru: "Приятного общения! 💜",
-    "zh-Hans": "玩得开心！💜",
-  },
-};
 
 // --- announcement -----------------------------------------------------------------
 
@@ -508,217 +468,257 @@ const PARTNERS = {
 };
 
 
-export const TEMPLATES: readonly Template[] = [
+// --- shared lines -------------------------------------------------------------------------
+
+/** Now, in Unix seconds: for "posted on" lines that show in each reader's language */
+const nowSeconds = (): number => Math.floor(Date.now() / 1000);
+
+/** A small signature under a card */
+const SIGN: L = {
+  en: "Posted by the server team",
+  ar: "من فريق الخادم",
+  de: "Vom Serverteam",
+  fr: "Publié par l’équipe du serveur",
+  es: "Publicado por el equipo del servidor",
+  ru: "От команды сервера",
+  "zh-Hans": "由服务器管理团队发布",
+};
+const signature = (l: Lang): DraftBlock => text(`-# ${SIGN[l]} · <t:${nowSeconds()}:D>`);
+
+const OPEN: L = { en: "Open", ar: "فتح", de: "Öffnen", fr: "Ouvrir", es: "Abrir", ru: "Открыть", "zh-Hans": "打开" };
+
+// --- start here (welcome) -------------------------------------------------------------------
+
+const START = {
+  title: { en: "## 👋 Welcome to the server!", ar: "## 👋 أهلًا بك في الخادم!", de: "## 👋 Willkommen auf dem Server!", fr: "## 👋 Bienvenue sur le serveur !", es: "## 👋 ¡Bienvenido al servidor!", ru: "## 👋 Добро пожаловать на сервер!", "zh-Hans": "## 👋 欢迎来到本服务器！" },
+  sub: {
+    en: "-# Start here: three quick steps and you're in.",
+    ar: "-# ابدأ من هنا: ثلاث خطوات سريعة وتصبح معنا.",
+    de: "-# Starte hier: drei kurze Schritte und du bist dabei.",
+    fr: "-# Commencez ici : trois étapes rapides et c’est parti.",
+    es: "-# Empieza aquí: tres pasos rápidos y listo.",
+    ru: "-# Начните здесь: три быстрых шага — и вы с нами.",
+    "zh-Hans": "-# 从这里开始：三个简单步骤即可加入。",
+  },
+  steps: [
+    {
+      text: {
+        en: "**1 · Read the rules**\nThey keep this place friendly for everyone.",
+        ar: "**1 · اقرأ القواعد**\nتحافظ على هذا المكان ودّيًا للجميع.",
+        de: "**1 · Lies die Regeln**\nSie halten diesen Ort für alle freundlich.",
+        fr: "**1 · Lisez les règles**\nElles gardent cet endroit agréable pour tous.",
+        es: "**1 · Lee las normas**\nMantienen este lugar agradable para todos.",
+        ru: "**1 · Прочитайте правила**\nОни помогают сохранять дружелюбную атмосферу.",
+        "zh-Hans": "**1 · 阅读规则**\n规则让这里对每个人都保持友好。",
+      },
+      label: { en: "Rules", ar: "القواعد", de: "Regeln", fr: "Règles", es: "Normas", ru: "Правила", "zh-Hans": "规则" },
+      emoji: "📜",
+      url: "https://example.com/rules",
+    },
+    {
+      text: {
+        en: "**2 · Pick your roles**\nChoose your games and interests to unlock channels.",
+        ar: "**2 · اختر أدوارك**\nاختر ألعابك واهتماماتك لتظهر لك القنوات.",
+        de: "**2 · Wähle deine Rollen**\nWähle Spiele und Interessen, um Kanäle freizuschalten.",
+        fr: "**2 · Choisissez vos rôles**\nSélectionnez vos jeux et centres d’intérêt pour débloquer des salons.",
+        es: "**2 · Elige tus roles**\nElige tus juegos e intereses para desbloquear canales.",
+        ru: "**2 · Выберите роли**\nУкажите игры и интересы, чтобы открыть каналы.",
+        "zh-Hans": "**2 · 选择身份组**\n选择你的游戏和兴趣，解锁更多频道。",
+      },
+      label: { en: "Roles", ar: "الأدوار", de: "Rollen", fr: "Rôles", es: "Roles", ru: "Роли", "zh-Hans": "身份组" },
+      emoji: "🏷️",
+      url: "https://example.com/roles",
+    },
+    {
+      text: {
+        en: "**3 · Say hello**\nIntroduce yourself — we'd love to meet you.",
+        ar: "**3 · ألقِ التحية**\nعرّفنا بنفسك، يسعدنا التعرّف إليك.",
+        de: "**3 · Sag Hallo**\nStell dich kurz vor, wir freuen uns auf dich.",
+        fr: "**3 · Dites bonjour**\nPrésentez-vous, nous avons hâte de vous connaître.",
+        es: "**3 · Saluda**\nPreséntate, nos encantará conocerte.",
+        ru: "**3 · Поздоровайтесь**\nРасскажите о себе — мы рады знакомству.",
+        "zh-Hans": "**3 · 打个招呼**\n介绍一下自己，我们很期待认识你。",
+      },
+      label: { en: "Introductions", ar: "التعارف", de: "Vorstellung", fr: "Présentations", es: "Presentaciones", ru: "Знакомство", "zh-Hans": "自我介绍" },
+      emoji: "💬",
+      url: "https://example.com/introductions",
+    },
+  ],
+};
+
+// --- announcement and updates -----------------------------------------------------------------
+
+const KIND = {
+  news: { en: "Announcement", ar: "إعلان", de: "Ankündigung", fr: "Annonce", es: "Anuncio", ru: "Объявление", "zh-Hans": "公告" },
+  released: { en: "Released", ar: "صدر في", de: "Veröffentlicht am", fr: "Publiée le", es: "Publicada el", ru: "Выпущено", "zh-Hans": "发布于" },
+};
+
+const IMPROVED: L = {
+  en: "### 🔧 Improved\n- Something that works better now",
+  ar: "### 🔧 التحسينات\n- شيء صار يعمل بشكل أفضل",
+  de: "### 🔧 Verbessert\n- Etwas, das jetzt besser funktioniert",
+  fr: "### 🔧 Améliorations\n- Quelque chose qui fonctionne mieux",
+  es: "### 🔧 Mejoras\n- Algo que ahora funciona mejor",
+  ru: "### 🔧 Улучшено\n- То, что теперь работает лучше",
+  "zh-Hans": "### 🔧 改进\n- 现在运行得更好的功能",
+};
+
+// --- event extras ------------------------------------------------------------------------------
+
+const MARK: L = {
+  en: "-# Mark your calendar — the time shows in your own time zone.",
+  ar: "-# احفظ الموعد — يظهر الوقت بتوقيتك المحلي.",
+  de: "-# Trag es dir ein — die Zeit erscheint in deiner Zeitzone.",
+  fr: "-# Notez-le — l’heure s’affiche dans votre fuseau horaire.",
+  es: "-# Apúntalo — la hora se muestra en tu zona horaria.",
+  ru: "-# Запишите — время показано в вашем часовом поясе.",
+  "zh-Hans": "-# 记下时间 — 时间按你所在的时区显示。",
+};
+
+const CLOSES: L = { en: "Voting closes ", ar: "ينتهي التصويت ", de: "Abstimmung endet ", fr: "Fin du vote ", es: "La votación cierra ", ru: "Голосование закроется ", "zh-Hans": "投票截止：" };
+const APPS_CLOSE: L = { en: "Applications close ", ar: "يُغلق باب التقديم ", de: "Bewerbungsschluss ", fr: "Fin des candidatures ", es: "Las solicitudes cierran ", ru: "Приём заявок закроется ", "zh-Hans": "申请截止：" };
+const STARTED_AT: L = { en: "Started at ", ar: "بدأ الساعة ", de: "Gestartet um ", fr: "Commencé à ", es: "Empezó a las ", ru: "Начало в ", "zh-Hans": "开始时间：" };
+
+// --- links with a line each -------------------------------------------------------------------
+
+const LINK_ABOUT = {
+  site: { en: "News, guides and everything about us.", ar: "الأخبار والأدلة وكل ما يخصّنا.", de: "Neuigkeiten, Anleitungen und alles über uns.", fr: "Actualités, guides et tout sur nous.", es: "Noticias, guías y todo sobre nosotros.", ru: "Новости, гайды и всё о нас.", "zh-Hans": "新闻、指南以及关于我们的一切。" },
+  rules: { en: "What's allowed here, in plain words.", ar: "ما المسموح به هنا، بكلمات واضحة.", de: "Was hier erlaubt ist, in klaren Worten.", fr: "Ce qui est permis ici, en mots simples.", es: "Qué está permitido aquí, en palabras claras.", ru: "Что здесь можно — простыми словами.", "zh-Hans": "用简单的话说明这里允许什么。" },
+  help: { en: "Questions or problems? We're here to help.", ar: "لديك سؤال أو مشكلة؟ نحن هنا للمساعدة.", de: "Fragen oder Probleme? Wir helfen dir.", fr: "Une question ou un problème ? Nous sommes là.", es: "¿Dudas o problemas? Estamos para ayudarte.", ru: "Вопросы или проблемы? Мы поможем.", "zh-Hans": "有疑问或问题？我们随时帮忙。" },
+};
+
+// --- maintenance extras -------------------------------------------------------------------------
+
+const AFFECTED = {
+  name: { en: "Affected", ar: "ما يتأثر", de: "Betroffen", fr: "Concerné", es: "Afectado", ru: "Затронуто", "zh-Hans": "受影响" },
+  value: { en: "Voice channels and file uploads", ar: "القنوات الصوتية ورفع الملفات", de: "Sprachkanäle und Datei-Uploads", fr: "Salons vocaux et envoi de fichiers", es: "Canales de voz y subida de archivos", ru: "Голосовые каналы и загрузка файлов", "zh-Hans": "语音频道和文件上传" },
+};
+
+// --- service status -----------------------------------------------------------------------------
+
+const STATUS = {
+  title: { en: "## 🟢 All systems operational", ar: "## 🟢 جميع الخدمات تعمل", de: "## 🟢 Alle Systeme laufen", fr: "## 🟢 Tous les services fonctionnent", es: "## 🟢 Todos los sistemas funcionan", ru: "## 🟢 Все системы работают", "zh-Hans": "## 🟢 所有服务运行正常" },
+  updated: { en: "Last updated ", ar: "آخر تحديث ", de: "Zuletzt aktualisiert ", fr: "Dernière mise à jour ", es: "Última actualización ", ru: "Обновлено ", "zh-Hans": "最后更新：" },
+  list: {
+    en: "🟢 **Chat** — working normally\n🟢 **Voice** — working normally\n🟡 **File uploads** — slower than usual\n🟢 **Website** — working normally",
+    ar: "🟢 **الدردشة** — تعمل بشكل طبيعي\n🟢 **الصوت** — يعمل بشكل طبيعي\n🟡 **رفع الملفات** — أبطأ من المعتاد\n🟢 **الموقع** — يعمل بشكل طبيعي",
+    de: "🟢 **Chat** — läuft normal\n🟢 **Sprache** — läuft normal\n🟡 **Datei-Uploads** — langsamer als üblich\n🟢 **Website** — läuft normal",
+    fr: "🟢 **Discussion** — fonctionne normalement\n🟢 **Vocal** — fonctionne normalement\n🟡 **Envoi de fichiers** — plus lent que d’habitude\n🟢 **Site web** — fonctionne normalement",
+    es: "🟢 **Chat** — funciona con normalidad\n🟢 **Voz** — funciona con normalidad\n🟡 **Subida de archivos** — más lenta de lo habitual\n🟢 **Sitio web** — funciona con normalidad",
+    ru: "🟢 **Чат** — работает нормально\n🟢 **Голос** — работает нормально\n🟡 **Загрузка файлов** — медленнее обычного\n🟢 **Сайт** — работает нормально",
+    "zh-Hans": "🟢 **聊天** — 运行正常\n🟢 **语音** — 运行正常\n🟡 **文件上传** — 比平时慢\n🟢 **网站** — 运行正常",
+  },
+  legend: { en: "-# 🟢 Working · 🟡 Slow · 🔴 Down", ar: "-# 🟢 يعمل · 🟡 بطيء · 🔴 متوقف", de: "-# 🟢 Läuft · 🟡 Langsam · 🔴 Ausgefallen", fr: "-# 🟢 OK · 🟡 Lent · 🔴 En panne", es: "-# 🟢 Funciona · 🟡 Lento · 🔴 Caído", ru: "-# 🟢 Работает · 🟡 Медленно · 🔴 Не работает", "zh-Hans": "-# 🟢 正常 · 🟡 缓慢 · 🔴 中断" },
+  page: { en: "Status page", ar: "صفحة الحالة", de: "Statusseite", fr: "Page d’état", es: "Página de estado", ru: "Страница статуса", "zh-Hans": "状态页面" },
+};
+
+// --- weekly schedule ----------------------------------------------------------------------------
+
+const SCHEDULE = {
+  title: { en: "## 📅 This week on the server", ar: "## 📅 هذا الأسبوع في الخادم", de: "## 📅 Diese Woche auf dem Server", fr: "## 📅 Cette semaine sur le serveur", es: "## 📅 Esta semana en el servidor", ru: "## 📅 На этой неделе на сервере", "zh-Hans": "## 📅 本周服务器活动" },
+  sub: {
+    en: "-# Every time shows in your own time zone.",
+    ar: "-# تظهر كل المواعيد بتوقيتك المحلي.",
+    de: "-# Alle Zeiten erscheinen in deiner Zeitzone.",
+    fr: "-# Toutes les heures s’affichent dans votre fuseau horaire.",
+    es: "-# Todas las horas se muestran en tu zona horaria.",
+    ru: "-# Всё время показано в вашем часовом поясе.",
+    "zh-Hans": "-# 所有时间均按你所在的时区显示。",
+  },
+  items: [
+    { day: 1, hour: 20, name: { en: "🎮 **Game night**", ar: "🎮 **ليلة الألعاب**", de: "🎮 **Spieleabend**", fr: "🎮 **Soirée jeux**", es: "🎮 **Noche de juegos**", ru: "🎮 **Игровой вечер**", "zh-Hans": "🎮 **游戏之夜**" } },
+    { day: 3, hour: 21, name: { en: "🎬 **Movie night**", ar: "🎬 **ليلة الأفلام**", de: "🎬 **Filmabend**", fr: "🎬 **Soirée cinéma**", es: "🎬 **Noche de cine**", ru: "🎬 **Киновечер**", "zh-Hans": "🎬 **电影之夜**" } },
+    { day: 5, hour: 19, name: { en: "🏆 **Weekly tournament**", ar: "🏆 **البطولة الأسبوعية**", de: "🏆 **Wochenturnier**", fr: "🏆 **Tournoi hebdo**", es: "🏆 **Torneo semanal**", ru: "🏆 **Еженедельный турнир**", "zh-Hans": "🏆 **每周锦标赛**" } },
+    { day: 0, hour: 18, name: { en: "🎙️ **Community talk**", ar: "🎙️ **جلسة المجتمع**", de: "🎙️ **Community-Talk**", fr: "🎙️ **Discussion communautaire**", es: "🎙️ **Charla de la comunidad**", ru: "🎙️ **Разговор с сообществом**", "zh-Hans": "🎙️ **社区闲聊**" } },
+  ],
+  tip: {
+    en: "-# Join the voice channel a few minutes early.",
+    ar: "-# انضم إلى القناة الصوتية قبل الموعد بدقائق.",
+    de: "-# Komm ein paar Minuten früher in den Sprachkanal.",
+    fr: "-# Rejoignez le salon vocal quelques minutes avant.",
+    es: "-# Entra al canal de voz unos minutos antes.",
+    ru: "-# Заходите в голосовой канал за пару минут.",
+    "zh-Hans": "-# 请提前几分钟进入语音频道。",
+  },
+};
+
+// --- winners ---------------------------------------------------------------------------------------
+
+const WINNERS = {
+  title: { en: "## 🏆 Congratulations to our winners!", ar: "## 🏆 تهانينا للفائزين!", de: "## 🏆 Glückwunsch an die Gewinner!", fr: "## 🏆 Félicitations aux gagnants !", es: "## 🏆 ¡Felicidades a los ganadores!", ru: "## 🏆 Поздравляем победителей!", "zh-Hans": "## 🏆 恭喜获奖者！" },
+  results: { en: "Tournament results", ar: "نتائج البطولة", de: "Turnierergebnisse", fr: "Résultats du tournoi", es: "Resultados del torneo", ru: "Итоги турнира", "zh-Hans": "锦标赛结果" },
+  podium: {
+    en: "🥇 **First place** — team or player name\n🥈 **Second place** — team or player name\n🥉 **Third place** — team or player name",
+    ar: "🥇 **المركز الأول** — اسم الفريق أو اللاعب\n🥈 **المركز الثاني** — اسم الفريق أو اللاعب\n🥉 **المركز الثالث** — اسم الفريق أو اللاعب",
+    de: "🥇 **Platz 1** — Name des Teams oder Spielers\n🥈 **Platz 2** — Name des Teams oder Spielers\n🥉 **Platz 3** — Name des Teams oder Spielers",
+    fr: "🥇 **1re place** — nom de l’équipe ou du joueur\n🥈 **2e place** — nom de l’équipe ou du joueur\n🥉 **3e place** — nom de l’équipe ou du joueur",
+    es: "🥇 **Primer puesto** — nombre del equipo o jugador\n🥈 **Segundo puesto** — nombre del equipo o jugador\n🥉 **Tercer puesto** — nombre del equipo o jugador",
+    ru: "🥇 **1 место** — название команды или игрока\n🥈 **2 место** — название команды или игрока\n🥉 **3 место** — название команды или игрока",
+    "zh-Hans": "🥇 **第一名** — 队伍或玩家名称\n🥈 **第二名** — 队伍或玩家名称\n🥉 **第三名** — 队伍或玩家名称",
+  },
+  thanks: {
+    en: "Thank you to everyone who played and cheered. See you at the next one!",
+    ar: "شكرًا لكل من لعب وشجّع. نراكم في البطولة القادمة!",
+    de: "Danke an alle, die gespielt und angefeuert haben. Bis zum nächsten Mal!",
+    fr: "Merci à tous ceux qui ont joué et encouragé. À la prochaine !",
+    es: "Gracias a todos los que jugaron y animaron. ¡Nos vemos en el próximo!",
+    ru: "Спасибо всем, кто играл и болел. До встречи на следующем турнире!",
+    "zh-Hans": "感谢所有参赛和加油的朋友，我们下次再见！",
+  },
+  note: {
+    en: "-# Prizes are sent within 48 hours. Winners, check your messages.",
+    ar: "-# تُرسَل الجوائز خلال 48 ساعة. أيها الفائزون، تفقّدوا رسائلكم.",
+    de: "-# Preise werden innerhalb von 48 Stunden verschickt. Gewinner, schaut in eure Nachrichten.",
+    fr: "-# Les lots sont envoyés sous 48 heures. Gagnants, vérifiez vos messages.",
+    es: "-# Los premios se envían en 48 horas. Ganadores, revisad vuestros mensajes.",
+    ru: "-# Призы отправим в течение 48 часов. Победители, проверьте сообщения.",
+    "zh-Hans": "-# 奖品将在 48 小时内发放，获奖者请留意私信。",
+  },
+};
+
+// --- categories for the gallery ------------------------------------------------------------------
+
+export type TemplateCategory = "basics" | "news" | "events";
+export const TEMPLATE_CATEGORIES: readonly TemplateCategory[] = ["basics", "news", "events"];
+
+
+export const TEMPLATES: Template[] = [
+  // ----- server basics -----
   {
     id: "welcome",
+    category: "basics",
     icon: "hand-wave",
-    name: { en: "Welcome and rules", ar: "ترحيب وقواعد", de: "Willkommen und Regeln", fr: "Bienvenue et règles", es: "Bienvenida y normas", ru: "Приветствие и правила", "zh-Hans": "欢迎与规则" },
+    name: { en: "Start here", ar: "ابدأ من هنا", de: "Starte hier", fr: "Commencez ici", es: "Empieza aquí", ru: "Начните здесь", "zh-Hans": "从这里开始" },
     about: {
-      en: "A card that greets new members and lists the rules.",
-      ar: "بطاقة ترحّب بالأعضاء الجدد وتعرض القواعد.",
-      de: "Eine Karte, die neue Mitglieder begrüßt und die Regeln zeigt.",
-      fr: "Une carte qui accueille les nouveaux et liste les règles.",
-      es: "Una tarjeta que da la bienvenida y muestra las normas.",
-      ru: "Карточка с приветствием и правилами.",
-      "zh-Hans": "欢迎新成员并列出规则的卡片。",
+      en: "A warm welcome with three clear first steps, each with its button.",
+      ar: "ترحيب دافئ مع ثلاث خطوات أولى واضحة، لكل منها زر.",
+      de: "Ein herzliches Willkommen mit drei klaren ersten Schritten, je mit Knopf.",
+      fr: "Un accueil chaleureux en trois premières étapes, chacune avec son bouton.",
+      es: "Una cálida bienvenida con tres primeros pasos claros, cada uno con su botón.",
+      ru: "Тёплое приветствие и три понятных первых шага, у каждого своя кнопка.",
+      "zh-Hans": "温馨的欢迎语和三个清晰的入门步骤，每步都有按钮。",
     },
     build: (l) => {
       const m = emptyMessage();
-      m.blocks = [card("#E0195F", [text(WELCOME.title[l]), text(WELCOME.intro[l]), line(), text(WELCOME.rules[l]), line(), text(WELCOME.thanks[l])])];
+      m.blocks = [
+        card("#E0195F", [
+          text(START.title[l]),
+          text(START.sub[l]),
+          line(),
+          ...START.steps.map((s) => section([s.text[l]], button(s.label[l], s.url, s.emoji))),
+          line(),
+          signature(l),
+        ]),
+      ];
       m.reactions = ["👋"];
       return m;
     },
   },
   {
-    id: "announcement",
-    icon: "megaphone",
-    name: { en: "Announcement", ar: "إعلان", de: "Ankündigung", fr: "Annonce", es: "Anuncio", ru: "Объявление", "zh-Hans": "公告" },
-    about: {
-      en: "News in a coloured embed, with a button to read more.",
-      ar: "خبر في تضمين ملوّن مع زر لقراءة المزيد.",
-      de: "Neuigkeiten in einem farbigen Embed, mit Knopf zum Weiterlesen.",
-      fr: "Une nouvelle dans un embed coloré, avec un bouton pour en savoir plus.",
-      es: "Una noticia en un embed de color, con botón para leer más.",
-      ru: "Новость в цветной карточке с кнопкой «Подробнее».",
-      "zh-Hans": "彩色嵌入中的消息，附带“阅读更多”按钮。",
-    },
-    build: (l) => {
-      const m = emptyMessage();
-      m.embeds = [
-        { ...emptyEmbed(), colour: "#E0195F", title: NEWS.title[l], description: NEWS.body[l], footerText: NEWS.footer[l], timestamp: new Date().toISOString() },
-      ];
-      m.blocks = [buttons(button(NEWS.more[l], "https://example.com/news", "📰"))];
-      return m;
-    },
-  },
-  {
-    id: "event",
-    icon: "calendar",
-    name: { en: "Event", ar: "فعالية", de: "Veranstaltung", fr: "Événement", es: "Evento", ru: "Событие", "zh-Hans": "活动" },
-    about: {
-      en: "When, where and what, with ✅ 🤔 ❌ to answer.",
-      ar: "متى وأين وماذا، مع ✅ 🤔 ❌ للرد.",
-      de: "Wann, wo und was, mit ✅ 🤔 ❌ zum Antworten.",
-      fr: "Quand, où et quoi, avec ✅ 🤔 ❌ pour répondre.",
-      es: "Cuándo, dónde y qué, con ✅ 🤔 ❌ para responder.",
-      ru: "Когда, где и что — с ответами ✅ 🤔 ❌.",
-      "zh-Hans": "时间、地点和内容，用 ✅ 🤔 ❌ 回应。",
-    },
-    build: (l) => {
-      const m = emptyMessage();
-      m.blocks = [card("#5865F2", [text(EVENT.title[l]), section([`${EVENT.when[l]} ${stamp(next(5, 20))}`, EVENT.where[l], EVENT.what[l]]), line(), text(EVENT.vote[l])])];
-      m.reactions = ["✅", "🤔", "❌"];
-      m.restrictReactions = true;
-      return m;
-    },
-  },
-  {
-    id: "poll",
-    icon: "poll",
-    name: { en: "Reaction poll", ar: "تصويت بالتفاعلات", de: "Umfrage per Reaktion", fr: "Sondage par réactions", es: "Encuesta con reacciones", ru: "Опрос реакциями", "zh-Hans": "回应投票" },
-    about: {
-      en: "Three choices; only the poll's reactions can be added.",
-      ar: "ثلاثة خيارات؛ لا يمكن إضافة سوى تفاعلات التصويت.",
-      de: "Drei Optionen; nur die Reaktionen der Umfrage sind möglich.",
-      fr: "Trois choix ; seules les réactions du sondage sont possibles.",
-      es: "Tres opciones; solo se pueden añadir las reacciones de la encuesta.",
-      ru: "Три варианта; можно ставить только реакции опроса.",
-      "zh-Hans": "三个选项；只能添加投票所用的回应。",
-    },
-    build: (l) => {
-      const m = emptyMessage();
-      m.blocks = [card("#F5A623", [text(POLL.body[l])])];
-      m.reactions = ["1️⃣", "2️⃣", "3️⃣"];
-      m.restrictReactions = true;
-      return m;
-    },
-  },
-  {
-    id: "update",
-    icon: "wrench",
-    name: { en: "Update notes", ar: "ملاحظات التحديث", de: "Update-Notizen", fr: "Notes de mise à jour", es: "Notas de la actualización", ru: "Список изменений", "zh-Hans": "更新说明" },
-    about: {
-      en: "What's new and what's fixed, in a green card.",
-      ar: "الجديد والإصلاحات في بطاقة خضراء.",
-      de: "Neues und Behobenes in einer grünen Karte.",
-      fr: "Nouveautés et corrections dans une carte verte.",
-      es: "Novedades y correcciones en una tarjeta verde.",
-      ru: "Новое и исправленное в зелёной карточке.",
-      "zh-Hans": "绿色卡片中列出新增与修复内容。",
-    },
-    build: (l) => {
-      const m = emptyMessage();
-      m.blocks = [
-        card("#2ECC71", [text(UPDATE.title[l]), text(UPDATE.added[l]), text(UPDATE.fixed[l]), line(), text(UPDATE.thanks[l])]),
-        buttons(button(UPDATE.notes[l], "https://example.com/changelog", "📄")),
-      ];
-      return m;
-    },
-  },
-  {
-    id: "giveaway",
-    icon: "gift",
-    name: { en: "Giveaway", ar: "مسابقة وجوائز", de: "Gewinnspiel", fr: "Concours", es: "Sorteo", ru: "Розыгрыш", "zh-Hans": "抽奖" },
-    about: {
-      en: "The prize and the end time; people enter with 🎉.",
-      ar: "الجائزة وموعد الانتهاء؛ يشارك الناس بـ 🎉.",
-      de: "Preis und Ende; man macht mit 🎉 mit.",
-      fr: "Le lot et la date de fin ; on participe avec 🎉.",
-      es: "El premio y el final; se participa con 🎉.",
-      ru: "Приз и дата итогов; участвуют через 🎉.",
-      "zh-Hans": "奖品和截止时间；回应 🎉 即可参加。",
-    },
-    build: (l) => {
-      const m = emptyMessage();
-      m.embeds = [{ ...emptyEmbed(), colour: "#F5A623", title: GIVEAWAY.title[l], description: GIVEAWAY.body[l].replace("{ends}", stamp(next(0, 18))), footerText: GIVEAWAY.footer[l] }];
-      m.reactions = ["🎉"];
-      m.restrictReactions = true;
-      return m;
-    },
-  },
-  {
-    id: "live",
-    icon: "live",
-    name: { en: "Going live", ar: "بث مباشر", de: "Live-Stream", fr: "En direct", es: "En directo", ru: "Прямой эфир", "zh-Hans": "直播通知" },
-    about: {
-      en: "Tell everyone a stream started, with a Watch button.",
-      ar: "أخبر الجميع ببدء البث، مع زر للمشاهدة.",
-      de: "Sag allen, dass ein Stream läuft, mit Knopf zum Ansehen.",
-      fr: "Prévenez que le direct a commencé, avec un bouton Regarder.",
-      es: "Avisa de que empezó el directo, con un botón Ver.",
-      ru: "Сообщите о начале эфира, с кнопкой «Смотреть».",
-      "zh-Hans": "通知大家直播开始，附带“观看”按钮。",
-    },
-    build: (l) => {
-      const m = emptyMessage();
-      m.content = LIVE.content[l];
-      m.blocks = [card("#D92D2D", [section([LIVE.title[l], LIVE.body[l]], button(LIVE.watch[l], "https://example.com/live", "📺"))])];
-      return m;
-    },
-  },
-  {
-    id: "maintenance",
-    icon: "alert",
-    name: { en: "Maintenance notice", ar: "إشعار صيانة", de: "Wartungshinweis", fr: "Avis de maintenance", es: "Aviso de mantenimiento", ru: "Уведомление о работах", "zh-Hans": "维护通知" },
-    about: {
-      en: "When it starts and how long it takes, side by side.",
-      ar: "موعد البداية والمدة جنبًا إلى جنب.",
-      de: "Beginn und Dauer nebeneinander.",
-      fr: "Le début et la durée, côte à côte.",
-      es: "Inicio y duración, uno al lado del otro.",
-      ru: "Начало и длительность рядом.",
-      "zh-Hans": "并排显示开始时间与持续时间。",
-    },
-    build: (l) => {
-      const m = emptyMessage();
-      m.embeds = [
-        {
-          ...emptyEmbed(),
-          colour: "#D92D2D",
-          title: MAINTENANCE.title[l],
-          description: MAINTENANCE.body[l],
-          fields: [
-            { ...emptyField(), name: MAINTENANCE.starts[l], value: stamp(next(6, 10)), inline: true },
-            { ...emptyField(), name: MAINTENANCE.length[l], value: MAINTENANCE.lengthIs[l], inline: true },
-          ],
-        },
-      ];
-      return m;
-    },
-  },
-  {
-    id: "links",
-    icon: "link",
-    name: { en: "Links card", ar: "بطاقة روابط", de: "Link-Karte", fr: "Carte de liens", es: "Tarjeta de enlaces", ru: "Карточка ссылок", "zh-Hans": "链接卡片" },
-    about: {
-      en: "Your site, rules and support as buttons.",
-      ar: "موقعك وقواعدك والدعم كأزرار.",
-      de: "Website, Regeln und Hilfe als Knöpfe.",
-      fr: "Votre site, les règles et l’assistance en boutons.",
-      es: "Tu web, las normas y la ayuda como botones.",
-      ru: "Сайт, правила и поддержка кнопками.",
-      "zh-Hans": "以按钮形式展示网站、规则和帮助。",
-    },
-    build: (l) => {
-      const m = emptyMessage();
-      m.blocks = [
-        card("#55DCC8", [
-          text(LINKS.title[l]),
-          text(LINKS.body[l]),
-          buttons(
-            button(LINKS.site[l], "https://example.com", "🌐"),
-            button(LINKS.rules[l], "https://example.com/rules", "📜"),
-            button(LINKS.help[l], "https://example.com/support", "💬"),
-          ),
-        ]),
-      ];
-      return m;
-    },
-  },
-  {
     id: "rules",
+    category: "basics",
     icon: "rules",
-    name: { en: "Detailed rules", ar: "قواعد مفصّلة", de: "Ausführliche Regeln", fr: "Règlement détaillé", es: "Normas detalladas", ru: "Подробные правила", "zh-Hans": "详细规则" },
+    name: { en: "Server rules", ar: "قواعد الخادم", de: "Serverregeln", fr: "Règles du serveur", es: "Normas del servidor", ru: "Правила сервера", "zh-Hans": "服务器规则" },
     about: {
       en: "Eight clear rules, what happens when one is broken, and ✅ to confirm.",
       ar: "ثماني قواعد واضحة، وما يحدث عند مخالفتها، و✅ للتأكيد.",
@@ -730,7 +730,9 @@ export const TEMPLATES: readonly Template[] = [
     },
     build: (l) => {
       const m = emptyMessage();
-      m.blocks = [card("#E0195F", [text(RULES.title[l]), text(RULES.intro[l]), line(), text(RULES.list[l]), line(), text(RULES.steps[l]), text(RULES.agree[l])])];
+      m.blocks = [
+        card("#E0195F", [text(RULES.title[l]), text(RULES.intro[l]), line(), text(RULES.list[l]), line(), text(RULES.steps[l]), line(), text(RULES.agree[l]), signature(l)]),
+      ];
       m.reactions = ["✅"];
       m.restrictReactions = true;
       return m;
@@ -738,6 +740,7 @@ export const TEMPLATES: readonly Template[] = [
   },
   {
     id: "faq",
+    category: "basics",
     icon: "question",
     name: { en: "FAQ", ar: "الأسئلة الشائعة", de: "Häufige Fragen", fr: "Questions fréquentes", es: "Preguntas frecuentes", ru: "Частые вопросы", "zh-Hans": "常见问题" },
     about: {
@@ -751,19 +754,14 @@ export const TEMPLATES: readonly Template[] = [
     },
     build: (l) => {
       const m = emptyMessage();
-      m.blocks = [
-        card("#5865F2", [
-          text(FAQ.title[l]),
-          ...FAQ.qa.map((x) => text(x[l])),
-          line(),
-          section([FAQ.more[l]], button(FAQ.ask[l], "https://example.com/support", "💬")),
-        ]),
-      ];
+      const qa = FAQ.qa.flatMap((x, i) => (i ? [line(), text(x[l])] : [text(x[l])]));
+      m.blocks = [card("#5865F2", [text(FAQ.title[l]), line(true), ...qa, line(true), section([FAQ.more[l]], button(FAQ.ask[l], "https://example.com/support", "💬"))])];
       return m;
     },
   },
   {
     id: "roles",
+    category: "basics",
     icon: "badge",
     name: { en: "Roles guide", ar: "دليل الأدوار", de: "Rollenübersicht", fr: "Guide des rôles", es: "Guía de roles", ru: "Роли сервера", "zh-Hans": "身份组说明" },
     about: {
@@ -791,67 +789,37 @@ export const TEMPLATES: readonly Template[] = [
     },
   },
   {
-    id: "recruit",
-    icon: "recruit",
-    name: { en: "Join the team", ar: "انضم إلى الفريق", de: "Team gesucht", fr: "Recrutement", es: "Reclutamiento", ru: "Набор в команду", "zh-Hans": "招募团队成员" },
+    id: "links",
+    category: "basics",
+    icon: "link",
+    name: { en: "Useful links", ar: "روابط مفيدة", de: "Nützliche Links", fr: "Liens utiles", es: "Enlaces útiles", ru: "Полезные ссылки", "zh-Hans": "实用链接" },
     about: {
-      en: "Open roles, what you need and an Apply button.",
-      ar: "الأدوار المتاحة والشروط وزر للتقديم.",
-      de: "Offene Rollen, Voraussetzungen und ein Knopf zum Bewerben.",
-      fr: "Les postes ouverts, les attentes et un bouton Postuler.",
-      es: "Puestos abiertos, requisitos y un botón para aplicar.",
-      ru: "Открытые роли, требования и кнопка заявки.",
-      "zh-Hans": "开放职位、要求以及“申请”按钮。",
+      en: "Your site, rules and support, each on its own line with a button.",
+      ar: "موقعك وقواعدك والدعم، كلٌّ في سطر مع زر.",
+      de: "Website, Regeln und Hilfe, jeweils mit eigenem Knopf.",
+      fr: "Votre site, les règles et l’aide, chacun avec son bouton.",
+      es: "Tu web, las normas y la ayuda, cada una con su botón.",
+      ru: "Сайт, правила и поддержка — у каждого своя кнопка.",
+      "zh-Hans": "网站、规则和帮助，各占一行并配有按钮。",
     },
     build: (l) => {
       const m = emptyMessage();
       m.blocks = [
-        card("#9B59B6", [
-          text(RECRUIT.title[l]),
-          text(RECRUIT.intro[l]),
+        card("#55DCC8", [
+          text(LINKS.title[l]),
+          text(`-# ${LINKS.body[l]}`),
           line(),
-          text(RECRUIT.open[l]),
-          text(RECRUIT.needs[l]),
-          line(),
-          section([RECRUIT.how[l]], button(RECRUIT.apply[l], "https://example.com/apply", "📝")),
+          section([`🌐 **${LINKS.site[l]}**`, LINK_ABOUT.site[l]], button(OPEN[l], "https://example.com", "")),
+          section([`📜 **${LINKS.rules[l]}**`, LINK_ABOUT.rules[l]], button(OPEN[l], "https://example.com/rules", "")),
+          section([`💬 **${LINKS.help[l]}**`, LINK_ABOUT.help[l]], button(OPEN[l], "https://example.com/support", "")),
         ]),
       ];
-      return m;
-    },
-  },
-  {
-    id: "tournament",
-    icon: "game",
-    name: { en: "Tournament", ar: "بطولة", de: "Turnier", fr: "Tournoi", es: "Torneo", ru: "Турнир", "zh-Hans": "锦标赛" },
-    about: {
-      en: "Start time in each reader's zone, format, prize and Register.",
-      ar: "موعد البداية بتوقيت كل قارئ، والنظام، والجائزة، وزر التسجيل.",
-      de: "Startzeit in der Zeitzone jedes Lesers, Modus, Preis und Anmeldung.",
-      fr: "L’heure dans le fuseau de chacun, le format, le lot et l’inscription.",
-      es: "Hora de inicio en la zona de cada lector, formato, premio e inscripción.",
-      ru: "Время начала в поясе читателя, формат, приз и регистрация.",
-      "zh-Hans": "按读者时区显示的开始时间、赛制、奖品和报名按钮。",
-    },
-    build: (l) => {
-      const m = emptyMessage();
-      m.blocks = [
-        card("#F1C40F", [
-          text(TOURNAMENT.title[l]),
-          section([`${TOURNAMENT.starts[l]} ${stamp(next(6, 18))}`, TOURNAMENT.format[l], TOURNAMENT.prize[l]]),
-          line(),
-          text(TOURNAMENT.join[l]),
-          buttons(
-            button(TOURNAMENT.register[l], "https://example.com/register", "📝"),
-            button(TOURNAMENT.rules[l], "https://example.com/tournament-rules", "📜"),
-          ),
-        ]),
-      ];
-      m.reactions = ["🔥"];
       return m;
     },
   },
   {
     id: "partners",
+    category: "basics",
     icon: "partners",
     name: { en: "Partners", ar: "الشركاء", de: "Partner", fr: "Partenaires", es: "Socios", ru: "Партнёры", "zh-Hans": "合作伙伴" },
     about: {
@@ -868,13 +836,376 @@ export const TEMPLATES: readonly Template[] = [
       m.blocks = [
         card("#3498DB", [
           text(PARTNERS.title[l]),
-          text(PARTNERS.intro[l]),
+          text(`-# ${PARTNERS.intro[l]}`),
           line(),
           ...[1, 2, 3].map((n) => section([PARTNERS.name[l], PARTNERS.about[l]], button(PARTNERS.visit[l], `https://example.com/partner-${n}`, "🔗"))),
           line(),
           text(PARTNERS.ask[l]),
         ]),
       ];
+      return m;
+    },
+  },
+  {
+    id: "recruit",
+    category: "basics",
+    icon: "recruit",
+    name: { en: "Join the team", ar: "انضم إلى الفريق", de: "Team gesucht", fr: "Recrutement", es: "Reclutamiento", ru: "Набор в команду", "zh-Hans": "招募团队成员" },
+    about: {
+      en: "Open roles, what you need, a deadline and an Apply button.",
+      ar: "الأدوار المتاحة والشروط وموعد الإغلاق وزر للتقديم.",
+      de: "Offene Rollen, Voraussetzungen, Frist und ein Knopf zum Bewerben.",
+      fr: "Les postes, les attentes, une date limite et un bouton Postuler.",
+      es: "Puestos, requisitos, fecha límite y un botón para aplicar.",
+      ru: "Открытые роли, требования, срок и кнопка заявки.",
+      "zh-Hans": "开放职位、要求、截止时间以及“申请”按钮。",
+    },
+    build: (l) => {
+      const m = emptyMessage();
+      m.blocks = [
+        card("#9B59B6", [
+          text(RECRUIT.title[l]),
+          text(RECRUIT.intro[l]),
+          line(),
+          text(RECRUIT.open[l]),
+          text(RECRUIT.needs[l]),
+          line(),
+          section([RECRUIT.how[l]], button(RECRUIT.apply[l], "https://example.com/apply", "📝")),
+          text(`-# ${APPS_CLOSE[l]}<t:${next(0, 23)}:R>`),
+        ]),
+      ];
+      return m;
+    },
+  },
+
+  // ----- news and updates -----
+  {
+    id: "announcement",
+    category: "news",
+    icon: "megaphone",
+    name: { en: "Announcement", ar: "إعلان", de: "Ankündigung", fr: "Annonce", es: "Anuncio", ru: "Объявление", "zh-Hans": "公告" },
+    about: {
+      en: "Big news with today's date, why it matters, and a Read more button.",
+      ar: "خبر مهم بتاريخ اليوم، ولماذا يهم، مع زر «اقرأ المزيد».",
+      de: "Neuigkeiten mit Datum, warum sie wichtig sind, und „Mehr lesen“.",
+      fr: "Une nouvelle datée, pourquoi elle compte, et un bouton En savoir plus.",
+      es: "Una noticia con fecha, por qué importa y un botón Leer más.",
+      ru: "Новость с датой, почему это важно, и кнопка «Подробнее».",
+      "zh-Hans": "带日期的重要消息、为何重要，以及“阅读更多”按钮。",
+    },
+    build: (l) => {
+      const m = emptyMessage();
+      m.blocks = [
+        card("#E0195F", [
+          text(`## ${NEWS.title[l]}`),
+          text(`-# ${KIND.news[l]} · <t:${nowSeconds()}:D>`),
+          line(),
+          text(NEWS.body[l]),
+          line(),
+          section([`-# ${SIGN[l]}`], button(NEWS.more[l], "https://example.com/news", "📰")),
+        ]),
+      ];
+      return m;
+    },
+  },
+  {
+    id: "update",
+    category: "news",
+    icon: "wrench",
+    name: { en: "Update notes", ar: "ملاحظات التحديث", de: "Update-Notizen", fr: "Notes de mise à jour", es: "Notas de la actualización", ru: "Список изменений", "zh-Hans": "更新说明" },
+    about: {
+      en: "New, improved and fixed, with the release date.",
+      ar: "الجديد والتحسينات والإصلاحات مع تاريخ الإصدار.",
+      de: "Neu, verbessert und behoben, mit Datum.",
+      fr: "Nouveautés, améliorations et corrections, avec la date.",
+      es: "Novedades, mejoras y correcciones, con la fecha.",
+      ru: "Новое, улучшенное и исправленное, с датой выпуска.",
+      "zh-Hans": "新增、改进和修复内容，附发布日期。",
+    },
+    build: (l) => {
+      const m = emptyMessage();
+      m.blocks = [
+        card("#2ECC71", [
+          text(UPDATE.title[l]),
+          text(`-# ${KIND.released[l]} <t:${nowSeconds()}:D>`),
+          line(),
+          text(UPDATE.added[l]),
+          text(IMPROVED[l]),
+          text(UPDATE.fixed[l]),
+          line(),
+          section([UPDATE.thanks[l]], button(UPDATE.notes[l], "https://example.com/changelog", "📄")),
+        ]),
+      ];
+      return m;
+    },
+  },
+  {
+    id: "maintenance",
+    category: "news",
+    icon: "alert",
+    name: { en: "Maintenance notice", ar: "إشعار صيانة", de: "Wartungshinweis", fr: "Avis de maintenance", es: "Aviso de mantenimiento", ru: "Уведомление о работах", "zh-Hans": "维护通知" },
+    about: {
+      en: "When it starts, how long it takes and what is affected.",
+      ar: "موعد البداية والمدة وما يتأثر.",
+      de: "Beginn, Dauer und was betroffen ist.",
+      fr: "Le début, la durée et ce qui est concerné.",
+      es: "Inicio, duración y qué se ve afectado.",
+      ru: "Начало, длительность и что затронуто.",
+      "zh-Hans": "开始时间、持续时间和受影响的服务。",
+    },
+    build: (l) => {
+      const m = emptyMessage();
+      const at = next(6, 10);
+      m.embeds = [
+        {
+          ...emptyEmbed(),
+          colour: "#D92D2D",
+          title: MAINTENANCE.title[l],
+          description: MAINTENANCE.body[l],
+          fields: [
+            { ...emptyField(), name: MAINTENANCE.starts[l], value: `<t:${at}:F>\n<t:${at}:R>`, inline: true },
+            { ...emptyField(), name: MAINTENANCE.length[l], value: MAINTENANCE.lengthIs[l], inline: true },
+            { ...emptyField(), name: AFFECTED.name[l], value: AFFECTED.value[l], inline: false },
+          ],
+          footerText: SIGN[l],
+        },
+      ];
+      return m;
+    },
+  },
+  {
+    id: "status",
+    category: "news",
+    icon: "check-circle",
+    name: { en: "Service status", ar: "حالة الخدمات", de: "Dienststatus", fr: "État des services", es: "Estado del servicio", ru: "Статус сервисов", "zh-Hans": "服务状态" },
+    about: {
+      en: "What works and what doesn't, with coloured dots and a status page.",
+      ar: "ما يعمل وما لا يعمل، بنقاط ملوّنة وصفحة للحالة.",
+      de: "Was läuft und was nicht, mit farbigen Punkten und Statusseite.",
+      fr: "Ce qui marche ou non, avec des pastilles de couleur et une page d’état.",
+      es: "Qué funciona y qué no, con puntos de color y página de estado.",
+      ru: "Что работает, а что нет — цветные точки и страница статуса.",
+      "zh-Hans": "用彩色圆点显示各项服务是否正常，并附状态页面。",
+    },
+    build: (l) => {
+      const m = emptyMessage();
+      m.blocks = [
+        card("#2ECC71", [
+          text(STATUS.title[l]),
+          text(`-# ${STATUS.updated[l]}<t:${nowSeconds()}:R>`),
+          line(),
+          text(STATUS.list[l]),
+          line(),
+          section([STATUS.legend[l]], button(STATUS.page[l], "https://example.com/status", "📈")),
+        ]),
+      ];
+      return m;
+    },
+  },
+
+  // ----- events and fun -----
+  {
+    id: "event",
+    category: "events",
+    icon: "calendar",
+    name: { en: "Event", ar: "فعالية", de: "Event", fr: "Événement", es: "Evento", ru: "Событие", "zh-Hans": "活动" },
+    about: {
+      en: "When, where and what, with ✅ 🤔 ❌ to answer.",
+      ar: "متى وأين وماذا، مع ✅ 🤔 ❌ للرد.",
+      de: "Wann, wo und was, mit ✅ 🤔 ❌ zum Antworten.",
+      fr: "Quand, où et quoi, avec ✅ 🤔 ❌ pour répondre.",
+      es: "Cuándo, dónde y qué, con ✅ 🤔 ❌ para responder.",
+      ru: "Когда, где и что — с ответами ✅ 🤔 ❌.",
+      "zh-Hans": "时间、地点和内容，用 ✅ 🤔 ❌ 回应。",
+    },
+    build: (l) => {
+      const m = emptyMessage();
+      m.blocks = [
+        card("#5865F2", [
+          text(EVENT.title[l]),
+          text(MARK[l]),
+          line(),
+          section([`${EVENT.when[l]} ${stamp(next(5, 20))}`, EVENT.where[l], EVENT.what[l]]),
+          line(),
+          text(EVENT.vote[l]),
+        ]),
+      ];
+      m.reactions = ["✅", "🤔", "❌"];
+      m.restrictReactions = true;
+      return m;
+    },
+  },
+  {
+    id: "schedule",
+    category: "events",
+    icon: "clock",
+    name: { en: "Weekly schedule", ar: "جدول الأسبوع", de: "Wochenplan", fr: "Programme de la semaine", es: "Agenda semanal", ru: "План на неделю", "zh-Hans": "每周日程" },
+    about: {
+      en: "The week's events in order, each in the reader's own time zone.",
+      ar: "فعاليات الأسبوع بالترتيب، كلٌّ بتوقيت القارئ.",
+      de: "Die Events der Woche der Reihe nach, in der Zeitzone jedes Lesers.",
+      fr: "Les événements de la semaine, dans le fuseau de chaque lecteur.",
+      es: "Los eventos de la semana en orden, en la zona de cada lector.",
+      ru: "События недели по порядку — в часовом поясе читателя.",
+      "zh-Hans": "按顺序列出本周活动，按读者时区显示时间。",
+    },
+    build: (l) => {
+      const m = emptyMessage();
+      const items = SCHEDULE.items.map((x) => ({ at: next(x.day, x.hour), name: x.name[l] })).sort((a, b) => a.at - b.at);
+      m.blocks = [
+        card("#5865F2", [
+          text(SCHEDULE.title[l]),
+          text(SCHEDULE.sub[l]),
+          line(),
+          ...items.map((x) => text(`${x.name}\n<t:${x.at}:F> · <t:${x.at}:R>`)),
+          line(),
+          text(SCHEDULE.tip[l]),
+        ]),
+      ];
+      return m;
+    },
+  },
+  {
+    id: "tournament",
+    category: "events",
+    icon: "game",
+    name: { en: "Tournament", ar: "بطولة", de: "Turnier", fr: "Tournoi", es: "Torneo", ru: "Турнир", "zh-Hans": "锦标赛" },
+    about: {
+      en: "Start time in each reader's zone, format, prize and Register.",
+      ar: "موعد البداية بتوقيت كل قارئ، والنظام، والجائزة، وزر التسجيل.",
+      de: "Startzeit in der Zeitzone jedes Lesers, Modus, Preis und Anmeldung.",
+      fr: "L’heure dans le fuseau de chacun, le format, le lot et l’inscription.",
+      es: "Hora de inicio en la zona de cada lector, formato, premio e inscripción.",
+      ru: "Время начала в поясе читателя, формат, приз и регистрация.",
+      "zh-Hans": "按读者时区显示的开始时间、赛制、奖品和报名按钮。",
+    },
+    build: (l) => {
+      const m = emptyMessage();
+      m.blocks = [
+        card("#F1C40F", [
+          text(TOURNAMENT.title[l]),
+          text(MARK[l]),
+          line(),
+          section([`${TOURNAMENT.starts[l]} ${stamp(next(6, 18))}`, TOURNAMENT.format[l], TOURNAMENT.prize[l]]),
+          line(),
+          text(TOURNAMENT.join[l]),
+          buttons(
+            button(TOURNAMENT.register[l], "https://example.com/register", "📝"),
+            button(TOURNAMENT.rules[l], "https://example.com/tournament-rules", "📜"),
+          ),
+        ]),
+      ];
+      m.reactions = ["🔥"];
+      return m;
+    },
+  },
+  {
+    id: "giveaway",
+    category: "events",
+    icon: "gift",
+    name: { en: "Giveaway", ar: "مسابقة وجوائز", de: "Gewinnspiel", fr: "Concours", es: "Sorteo", ru: "Розыгрыш", "zh-Hans": "抽奖" },
+    about: {
+      en: "The prize and a live end time; people enter with 🎉.",
+      ar: "الجائزة وموعد انتهاء حي؛ يشارك الناس بـ 🎉.",
+      de: "Preis und Ende als Live-Zeit; man macht mit 🎉 mit.",
+      fr: "Le lot et une fin en temps réel ; on participe avec 🎉.",
+      es: "El premio y el final en vivo; se participa con 🎉.",
+      ru: "Приз и живое время итогов; участвуют через 🎉.",
+      "zh-Hans": "奖品和实时截止时间；回应 🎉 即可参加。",
+    },
+    build: (l) => {
+      const m = emptyMessage();
+      m.blocks = [
+        card("#F5A623", [
+          text(`## ${GIVEAWAY.title[l]}`),
+          line(),
+          text(GIVEAWAY.body[l].replace("{ends}", stamp(next(0, 18)))),
+          line(),
+          text(`-# ${GIVEAWAY.footer[l]}`),
+        ]),
+      ];
+      m.reactions = ["🎉"];
+      m.restrictReactions = true;
+      return m;
+    },
+  },
+  {
+    id: "poll",
+    category: "events",
+    icon: "poll",
+    name: { en: "Reaction poll", ar: "تصويت بالتفاعلات", de: "Umfrage per Reaktion", fr: "Sondage par réactions", es: "Encuesta con reacciones", ru: "Опрос реакциями", "zh-Hans": "回应投票" },
+    about: {
+      en: "Three choices and a closing time; only the poll's reactions can be added.",
+      ar: "ثلاثة خيارات وموعد إغلاق؛ لا يمكن إضافة سوى تفاعلات التصويت.",
+      de: "Drei Optionen und ein Ende; nur die Reaktionen der Umfrage sind möglich.",
+      fr: "Trois choix et une heure de fin ; seules les réactions du sondage sont possibles.",
+      es: "Tres opciones y hora de cierre; solo se pueden añadir las reacciones de la encuesta.",
+      ru: "Три варианта и время окончания; можно ставить только реакции опроса.",
+      "zh-Hans": "三个选项和截止时间；只能添加投票所用的回应。",
+    },
+    build: (l) => {
+      const m = emptyMessage();
+      m.blocks = [card("#55DCC8", [text(POLL.body[l]), line(), text(`-# ${CLOSES[l]}<t:${next(0, 20)}:R>`)])];
+      m.reactions = ["1️⃣", "2️⃣", "3️⃣"];
+      m.restrictReactions = true;
+      return m;
+    },
+  },
+  {
+    id: "live",
+    category: "events",
+    icon: "live",
+    name: { en: "Going live", ar: "بث مباشر", de: "Live-Stream", fr: "En direct", es: "En directo", ru: "Прямой эфир", "zh-Hans": "直播通知" },
+    about: {
+      en: "Tell everyone a stream started, with a Watch button.",
+      ar: "أخبر الجميع ببدء البث، مع زر للمشاهدة.",
+      de: "Sag allen, dass ein Stream läuft, mit Knopf zum Ansehen.",
+      fr: "Prévenez que le direct a commencé, avec un bouton Regarder.",
+      es: "Avisa de que empezó el directo, con un botón Ver.",
+      ru: "Сообщите о начале эфира, с кнопкой «Смотреть».",
+      "zh-Hans": "通知大家直播开始，附带“观看”按钮。",
+    },
+    build: (l) => {
+      const m = emptyMessage();
+      m.blocks = [
+        card("#D92D2D", [
+          text(LIVE.content[l]),
+          text(`-# ${STARTED_AT[l]}<t:${nowSeconds()}:t>`),
+          line(),
+          section([LIVE.title[l], LIVE.body[l]], button(LIVE.watch[l], "https://example.com/live", "📺")),
+        ]),
+      ];
+      return m;
+    },
+  },
+  {
+    id: "winners",
+    category: "events",
+    icon: "confetti",
+    name: { en: "Winners", ar: "الفائزون", de: "Gewinner", fr: "Gagnants", es: "Ganadores", ru: "Победители", "zh-Hans": "获奖名单" },
+    about: {
+      en: "A podium for first, second and third, with thanks and next steps.",
+      ar: "منصة للمراكز الثلاثة الأولى، مع الشكر والخطوات التالية.",
+      de: "Ein Podest für Platz 1 bis 3, mit Dank und nächsten Schritten.",
+      fr: "Un podium pour les trois premiers, avec remerciements et suite.",
+      es: "Un podio para los tres primeros, con agradecimientos y próximos pasos.",
+      ru: "Пьедестал для трёх призёров, благодарность и что дальше.",
+      "zh-Hans": "前三名领奖台，附感谢语和后续安排。",
+    },
+    build: (l) => {
+      const m = emptyMessage();
+      m.blocks = [
+        card("#F1C40F", [
+          text(WINNERS.title[l]),
+          text(`-# ${WINNERS.results[l]} · <t:${nowSeconds()}:D>`),
+          line(),
+          text(WINNERS.podium[l]),
+          line(),
+          text(WINNERS.thanks[l]),
+          text(WINNERS.note[l]),
+        ]),
+      ];
+      m.reactions = ["🎉", "👏"];
       return m;
     },
   },

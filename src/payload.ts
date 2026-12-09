@@ -170,7 +170,9 @@ export function embedsKey(message: DraftMessage): string {
  * (a file is used once).
  */
 export function editBody(message: DraftMessage, embedsAsLoaded?: string): Json {
-  const body: Json = { content: message.content, components: componentsBody(message) };
+  // Zrzur refuses empty text in an edit; left out, the text stays as it was
+  const body: Json = { components: componentsBody(message) };
+  if (message.content.trim()) body.content = message.content;
   if (embedsKey(message) !== embedsAsLoaded) {
     body.embeds = message.embeds.filter((e) => !embedIsEmpty(e)).map((e) => embedBody(e));
   }

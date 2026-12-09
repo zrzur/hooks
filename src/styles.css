@@ -3097,6 +3097,123 @@ img {
   width: min(760px, calc(100vw - 24px));
 }
 
+.dialog-wide:has(.template-gallery) {
+  width: min(1120px, calc(100vw - 24px));
+}
+
+/* the gallery: categories and a list on one side, the chosen template as it will look on the other */
+.template-gallery {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.template-side {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.template-side .box-help {
+  margin: 0;
+}
+
+.template-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.template-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 13px;
+  font-weight: 600;
+  transition:
+    border-color var(--fast) var(--ease),
+    color var(--fast) var(--ease),
+    background-color var(--fast) var(--ease);
+}
+
+.template-tab:hover {
+  color: var(--fg);
+}
+
+.template-tab[aria-pressed="true"] {
+  border-color: rgb(224 25 95 / 0.55);
+  background: rgb(224 25 95 / 0.12);
+  color: var(--fg);
+}
+
+.template-tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.template-tab-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.template-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.template-card[aria-pressed="true"] {
+  border-color: rgb(224 25 95 / 0.7);
+  background: rgb(224 25 95 / 0.08);
+}
+
+.template-show {
+  position: sticky;
+  top: 0;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  scroll-margin-top: 8px;
+}
+
+.template-show-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.template-show-title {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.chat-compact .chat-body {
+  min-height: 0;
+}
+
+@media (max-width: 760px) {
+  .template-gallery {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .template-show {
+    position: static;
+  }
+}
+
 .template-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));

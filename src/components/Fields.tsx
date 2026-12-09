@@ -16,6 +16,9 @@ export const issues = createRoot(() =>
     if (edit && editKeepsOldPictures(draft.message, edit.embedsAsLoaded)) {
       found.push({ key: "edit-old-pictures", path: "embeds" });
     }
+    if (edit?.hadText && !draft.message.content.trim()) {
+      found.push({ key: "edit-clears-text", path: "content" });
+    }
     return found;
   }),
 );
@@ -54,6 +57,7 @@ const ISSUE_TEXT: Record<IssueKey, Key> = {
   "tags-need-thread": "issue.tagsNeedThread",
   "edit-old-pictures": "issue.editOldPictures",
   "too-many-replies": "issue.tooManyReplies",
+  "edit-clears-text": "issue.editClearsText",
 };
 
 export function issueText(issue: Issue): string {
