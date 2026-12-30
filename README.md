@@ -1,4 +1,23 @@
-# Zrzur Hooks
+<p align="center">
+  <a href="https://zrzur.com"><img src="https://zrzur.com/brand/favicon.svg" alt="Zrzur" width="96"></a>
+</p>
+
+<h1 align="center">Zrzur Hooks</h1>
+
+<p align="center">Design a message, see it as Zrzur will show it, and send it through a webhook.</p>
+
+<p align="center">
+  <a href="./LICENSE"><img src="https://img.shields.io/github/license/zrzur/hooks" alt="License: AGPL-3.0"></a>
+  <a href="https://github.com/zrzur/hooks/actions/workflows/ci.yml"><img src="https://github.com/zrzur/hooks/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+</p>
+
+<p align="center">
+  <a href="https://hooks.zrzur.com">Open Zrzur Hooks</a> ·
+  <a href="https://zrzur.com">Website</a> ·
+  <a href="https://developers.zrzur.com">Developers</a> ·
+  <a href="https://zrzur.cc/zrzur">Official server</a> ·
+  <a href="https://github.com/zrzur">All projects</a>
+</p>
 
 Design a message and send it to your Zrzur server through a webhook: text, a custom name,
 picture and name colour, embeds, cards and blocks (text, text with a picture or button beside
