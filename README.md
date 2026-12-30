@@ -56,6 +56,21 @@ A webhook link is a password: anyone who has it can post in that channel. Zrzur 
   `http(s)` addresses become links.
 - does not load pictures from an imported design until you choose to show them.
 
+## What is where
+
+| Folder or file | What it is |
+| --- | --- |
+| [`src/`](./src) | The app |
+| [`public/`](./public) | Icons, avatars and the headers the host sends |
+| [`scripts/`](./scripts) | Checks, icon import and a stand-in server for tests |
+| [`test/`](./test) | Tests |
+| [`.github/`](./.github) | Checks that run on GitHub |
+| [`index.html`](./index.html) | The page the app starts in |
+| [`package.json`](./package.json), [`package-lock.json`](./package-lock.json), [`vite.config.ts`](./vite.config.ts), [`tsconfig.json`](./tsconfig.json) | The packages and the build settings |
+| [`.env.example`](./.env.example) | The optional settings |
+| [`PUBLIC_SOURCE_MANIFEST.json`](./PUBLIC_SOURCE_MANIFEST.json) | The list of reviewed files; `scripts/publication_guard.py` checks it |
+| [`LICENSE`](./LICENSE), [`NOTICE`](./NOTICE) | The licence, and where the code comes from |
+
 ## Run it
 
 Requires Node 22 or newer.
