@@ -16,7 +16,7 @@
   <a href="https://zrzur.com">Website</a> ·
   <a href="https://developers.zrzur.com">Developers</a> ·
   <a href="https://zrzur.cc/zrzur">Official server</a> ·
-  <a href="https://github.com/zrzur">All projects</a>
+  <a href="https://github.com/zrzur/zrzur">Zrzur on GitHub</a>
 </p>
 
 Design a message and send it to your Zrzur server through a webhook: text, a custom name,
